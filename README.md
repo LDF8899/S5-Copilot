@@ -2,9 +2,11 @@
 
 # S5 Copilot
 
+**简体中文**　·　[English](README.en.md)
+
 **噜咪 LUMI · 住在一代 LUMIX S5 取景器里的摄影副驾**
 
-*An in-camera voice copilot for the original LUMIX DC-S5, powered by Android.*
+*A voice assistant for the original Panasonic LUMIX S5 (DC-S5). Hold LVF to ask a question and read the reply in the viewfinder.*
 
 [快速体验](#快速体验)　·　[开发路线](ROADMAP.md)　·　[技术研究](AIDIAG/research/camera_telemetry_and_vision.md)　·　[参与项目](#参与项目)
 
