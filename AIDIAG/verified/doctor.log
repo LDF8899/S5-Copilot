@@ -1,0 +1,19 @@
+========================================================================
+ lumix-s5-devkit Preflight Doctor
+========================================================================
+  [PASS] env.arm_toolchain        arm-none-eabi-gcc (Arm GNU Toolchain 13.2.rel1 (Build arm-13.7)) 13.2.1 20231009
+  [PASS] env.host_gcc             gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+  [PASS] env.node                 node v24.16.0
+  [PASS] env.python_deps          Python 3.12.16 (capstone, pyelftools, PIL, numpy OK)
+  [PASS] env.qemu                 /home/developer/s5diag350/deps/usr/bin/qemu-system-arm (QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3)) [L2(-M none) only; run ./qemu/build_qemu.sh for L3 pvc03v]
+  [PASS] env.font                 Native DC-S5 V2.90 FDL vector font (05_postboot1 @ 0x072A09B7; 0 TTF deps)
+  [PASS] source.plugins_83        23 plugin source(s) comply with FAT32 8.3
+  [PASS] artifacts.devkit_base    out/S5___V29_DEVKIT_NET.bin (90,238,464 B)
+  [PASS] artifacts.s5_dk_bin      CRC=0xafee8c70 OK, total=151,532/262,144 B (110,612 B free)
+  [PASS] artifacts.plugins        23 .s5p + LIST.TXT verified (CRC32 & 8.3 OK, all .bss<=64K, sum=516,864 B)
+  [PASS] artifacts.manifest_sync  mod_manifest.json matches out/S5_DK.BIN (4ddd2d05cd95...)
+  [PASS] docs.integrity           27 docs, 271 links OK, 0 orphans, facts in sync
+------------------------------------------------------------------------
+Summary: 12 PASS, 0 WARN, 0 SKIP, 0 FAIL
+Suggested next steps:
+  -> Enable L3 full-chain pvc03v testing: ./qemu/build_qemu.sh

@@ -1,0 +1,110 @@
+S5_CORE_V3_UI_OK
+drv=A bt=00000009 po=1 plg=00000013 hk=00000046 ui=000000B1 pb1=BEB3F5A5 om=DFD5F0B3 rst=00000000 fpc=00000000
+=== S5_UI_DIAG ===
+egl dpy=0x00000001 surf=0x0D758200 ctx=0x0D77CA40 api=0x000030A1 draw=0x0D758200
+surf qw_ok=1 qw=1024 qh_ok=1 qh=768 used=960x640
+gpu rdy=1 reinit=1 ep=0/0 edst=0 etrm=0 rnd=1 skip=0
+err vg=0 last=0x00000000 stg=0 egl=0x00000000 ev=0/0 pb1h=0
+hdl pf=0x50000005 ps=0x50000008 img=0x00000000 octx=0x0D77CA40 ctr=0
+pb1 osd=1024x768 mode=0 vp=960x640 msk=0 sci=0
+mat_p=0x3FAAAAAB,0xBFAAAAAB,0x441A0000,0x43B40000 mat_i=0x3F800000,0x3F800000
+rail zone=0 has_l2=0 l1=0/20 l2=0/0 rx=0 rw=0
+plg list=1 cnt=19 ok=19 err=0
+  P:beauty.s5p st=0 rc=0
+  P:hdrgm.s5p st=0 rc=0
+  P:v_patch.s5p st=0 rc=0
+  P:lumixlab.s5p st=0 rc=0
+  P:menu_bg.s5p st=0 rc=0
+  P:sfx.s5p st=0 rc=0
+  P:hzoom.s5p st=0 rc=0
+  P:lvcnd.s5p st=0 rc=0
+pages:
+  pg=0 lv=1 par=-1 it=0 t=插件功能
+  pg=1 lv=1 par=-1 it=6 t=去瑕疵
+  pg=2 lv=1 par=-1 it=6 t=HDR增益图
+  pg=3 lv=1 par=-1 it=10 t=视频解锁
+  pg=4 lv=1 par=-1 it=8 t=LUMIX Lab
+  pg=5 lv=1 par=-1 it=4 t=菜单美化
+  pg=6 lv=1 par=-1 it=0 t=提示音
+  pg=7 lv=2 par=6 it=5 t=对焦与全局
+  pg=8 lv=2 par=6 it=5 t=28槽管理
+  pg=9 lv=1 par=-1 it=7 t=混合变焦
+  pg=10 lv=1 par=-1 it=1 t=实时合成
+  pg=11 lv=1 par=-1 it=2 t=手持摇摇乐
+  pg=12 lv=1 par=-1 it=0 t=延时曝光
+  pg=13 lv=2 par=12 it=7 t=曝光规则
+  pg=14 lv=1 par=-1 it=8 t=SD卡加速
+  pg=15 lv=1 par=-1 it=4 t=Language Unlock
+  pg=16 lv=1 par=-1 it=4 t=连拍速度
+  pg=17 lv=1 par=-1 it=3 t=双原生ISO
+  pg=18 lv=1 par=-1 it=0 t=闪光灯优化
+  pg=19 lv=2 par=18 it=9 t=功能开关
+  pg=20 lv=2 par=18 it=7 t=参数调校
+  pg=21 lv=2 par=18 it=8 t=运行状态
+  pg=22 lv=2 par=18 it=11 t=使用帮助
+  pg=23 lv=1 par=-1 it=16 t=LUT
+  pg=24 lv=1 par=-1 it=3 t=关机快门帘
+  pg=25 lv=1 par=-1 it=9 t=波形图
+  pg=26 lv=1 par=-1 it=6 t=录制HUD
+  pg=27 lv=1 par=-1 it=0 t=全局设置
+  pg=28 lv=2 par=27 it=20 t=插件管理
+  pg=29 lv=2 par=27 it=5 t=配置管理
+  pg=30 lv=2 par=27 it=3 t=按键映射
+keys(0):
+evts(1):
+  @1316 GINI 0x0D77CA40 0x00050008 0x00000000
+last_key id=2 b=0 m=0x00000100 scr=0x00001112 dm=1 KEY_SHUTTER_HALF
+=== S5_RING_LOG ===
+[core] debug_log=ON
+[CLOS] 0x00000001 0x0000036C 0x00000000
+[shutoff] rc=12 rsn=0x001 vb=734 ev=0x02A sw=14->06 fl=0x00
+[core] pwr_off -> unload for warm-boot reload
+[prof] pwr_off=0ms
+[heap] acquired official Bank0 Cached DRAM slab
+[prof] boot bt=9 at=1149ms s1=649ms drv=A
+[prof] list rd=27 cat=20 n=19
+[beauty] ready
+[prof] beauty.s5p io=19 init=0 ok
+[hdrgm] ABI v3 ISO 21496-1 Gain Map HDR plugin registered
+[prof] hdrgm.s5p io=16 init=0 ok
+[v_patch] unified video unlock + 3K OpenGate (48/50/60p) + 5.9K VBV2 plugin ready
+[prof] v_patch.s5p io=16 init=0 ok
+[lumixlab] init ok (USB-C + BLE + 5GHz AP)
+[prof] lumixlab.s5p io=30 init=0 ok
+[menu_bg] NEON cached official dark-menu wallpaper ready (Native ABI v3)
+[prof] menu_bg.s5p io=21 init=1 ok
+[sfx] 28-slot 48kHz streaming SFX ready (Core managed DRAM heap)
+[prof] sfx.s5p io=14 init=0 ok
+[hzoom] v2.5 ABI v3 8-BL (1:1 LV+JPEG + EXIF 0xA405 + 1x Reset) ready
+[prof] hzoom.s5p io=16 init=0 ok
+[lvcnd] LVC lighten/mean ready
+[prof] lvcnd.s5p io=15 init=0 ok
+[prof] highres.s5p io=21 init=0 ok
+[prof] timelaps.s5p io=22 init=0 ok
+[sd_fix] SD UHS-I current/cache/playback-remount fix ready
+[prof] sd_fix.s5p io=25 init=0 ok
+[cn_lang] registered (zero-EEPROM pure-RAM 27-language unlock)
+[prof] cn_lang.s5p io=19 init=0 ok
+[burst] E-Shutter burst unlock + telemetry ready (0x064A847C/7428/64D6)
+[prof] burst.s5p io=20 init=0 ok
+[dualiso] Manual Dual Native ISO ready (4-site pre-EEPROM flush guarded)
+[prof] dualiso.s5p io=43 init=0 ok
+[flash] 4-in-1 ready: TTL v4.5 + FLASH120 + MBURST + TTL-FastBurst + Fn2
+[prof] flash.s5p io=21 init=1 ok
+[lut17] initialized (CDU A/B + NEON + 3-Core SMP + PMU Profiler)
+[prof] lut17.s5p io=83 init=1 ok
+[shutoff] Power-off shutter curtain close plugin ready (Off/Once/Always)
+[prof] shutoff.s5p io=65 init=0 ok
+[wfm] 05_postboot1 WFM hook active @ 0x0727BEC2
+[wfm] Hardware Waveform & Vectorscope plugin ready (0x0727BEC2 -> AVIO_SetWfm)
+[prof] wfm.s5p io=31 init=0 ok
+[cinhud] recording HUD + telemetry status bar plugin ready
+[prof] cinhud.s5p io=30 init=0 ok
+[core] debug_log=ON
+[devlink] usb ptp hook active
+[prof] core kv=20 sub=0 plg=559 cfg=1 hk=0 log=0 tot=580ms
+[core_v3+ui] ready
+[prof] hb1 at=1730ms cjk=0ms
+[v_patch] VPAT anc=11/11 hk=6/6 fmt=13/13
+[v_patch] live=NTSC(63) br=265M vbv2=258905 fmtA9=03FC og=1 ai=1 3k=2/17 pb3=2
+[GINI] 0x0D77CA40 0x00050008 0x00000000

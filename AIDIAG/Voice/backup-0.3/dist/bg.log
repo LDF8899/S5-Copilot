@@ -1,0 +1,6 @@
+ע: C:\Users\Developer\AppData\Local\Temp\tmpo018j7ec\android\src\LinkService.javaʹ�û򸲸����ѹ�ʱ�� API��
+ע: �й���ϸ��Ϣ, ��ʹ�� -Xlint:deprecation ���±��롣
+PASS Activity stopped, foreground service still active
+PASS background PING/PONG and local answer 1
+PASS background PING/PONG and local answer 2
+PASS reattach, two clips retained in service state, explicit disconnect and foreground release

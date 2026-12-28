@@ -1,0 +1,268 @@
+{
+  "target": "DC-S5 MC801 V2.90 / S5 Assistant 3.5.0",
+  "sources": [
+    {
+      "url": "https://github.com/mide233/lumix_s5_research/blob/99016c1493b6bd736243223fb7e7e0870911fb20/src/map/refs_dump.json",
+      "blob": "6bb925c63037ef53aba40109abe418624af58aa8"
+    },
+    {
+      "url": "https://github.com/mide233/lumix_s5_research/blob/99016c1493b6bd736243223fb7e7e0870911fb20/src/map/strref_dump.json",
+      "blob": "e739a54ba77cc26f4eddfafe6be64b276ffc50cf"
+    },
+    {
+      "url": "https://github.com/mide233/lumix_s5_research/blob/99016c1493b6bd736243223fb7e7e0870911fb20/analysis/psm_type_table.json",
+      "blob": "f3af25b5904cfd847eefe5138b23e605b3ea54ab"
+    },
+    {
+      "url": "https://github.com/LoredCast/lightbulb/blob/4a4023151b9dea09f32c603892015918905d37f8/s5ii_os/kernel/kern_broker.c",
+      "blob": "a4562c53ab9a391471c2e8c2a2e9bbca2004aba3"
+    },
+    {
+      "url": "https://github.com/LoredCast/lightbulb/blob/4a4023151b9dea09f32c603892015918905d37f8/s5ii_os/kernel/kern_raw_rec.c",
+      "blob": "4db80b1fcfb23ac07179551e817f54b319eeee78"
+    },
+    {
+      "url": "https://github.com/Lucas-Qh-Lai/lumix-s5-all-in-one/blob/6ed07b1f9953275cbacd82b8e8a8199fc3478d84/plugins/p_vid.c",
+      "blob": "c802749c44ca2a3476eafc0e1b616e362f09d931"
+    }
+  ],
+  "description": "Names and selected field labels from diagnostic strings only. Not an API, function prototype, or call graph. The first two source files index the same firmware. DAT = data reference, OWNER = heuristic. No code addresses or machine-specific parameters.",
+  "records": [
+    {
+      "name": "AVIO_AUDIO_GetInputDataByte",
+      "fields": [
+        "sample",
+        "bitdepth",
+        "size"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_SetSoundOnRecEnable",
+      "fields": [
+        "enable"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "avio_audio_miclevel_control_for_menu",
+      "fields": [
+        "mon_type",
+        "menu_on"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_DispMicLevelStart",
+      "fields": [
+        "sample"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_DispMicLevelStop",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "CDC_SetRecPowerSw",
+      "fields": [
+        "rec_on"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "CDC_RecStop",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "avio_audio_rec_init",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "avio_audio_rec_start",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "avio_audio_rec_stop",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_Rec_Stop",
+      "fields": [
+        "FilMode"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_thr_start",
+      "fields": [
+        "SampleFreq",
+        "BitDepth"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_thr_stop",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_stop",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_rec_start",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_rec_stop",
+      "fields": [
+        "type"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVSYNC_audio_monitor_start",
+      "fields": [
+        "type",
+        "SampleFreq",
+        "BitDepth"
+      ],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "AVSYNC_audio_monitor_end",
+      "fields": [],
+      "indexed": true,
+      "func_strs": true,
+      "pool_rows": []
+    },
+    {
+      "name": "CDC_RecInit",
+      "fields": [
+        "samplefreq",
+        "filter_mode",
+        "use_extmic_filter",
+        "mic_type",
+        "codec_loop"
+      ],
+      "indexed": true,
+      "func_strs": false,
+      "pool_rows": [
+        "OWNER"
+      ]
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_start",
+      "fields": [
+        "SampleFreq",
+        "BitDepth",
+        "base_adr",
+        "buf_size",
+        "page_size",
+        "func",
+        "mon_type"
+      ],
+      "indexed": true,
+      "func_strs": false,
+      "pool_rows": [
+        "DAT"
+      ]
+    },
+    {
+      "name": "AVIO_AUDIO_mon_out_rec_init",
+      "fields": [
+        "SampleFreq",
+        "BitDepth",
+        "isNoDelay"
+      ],
+      "indexed": true,
+      "func_strs": false,
+      "pool_rows": []
+    },
+    {
+      "name": "AVIO_AUDIO_Rec_Init",
+      "fields": [
+        "SampleFreq",
+        "BitDepth",
+        "FilMode",
+        "FadeIn"
+      ],
+      "indexed": true,
+      "func_strs": false,
+      "pool_rows": [
+        "OWNER"
+      ]
+    },
+    {
+      "name": "AVIO_AUDIO_Rec_Start",
+      "fields": [
+        "base_adr",
+        "buf_size",
+        "page_size",
+        "FilMode"
+      ],
+      "indexed": true,
+      "func_strs": false,
+      "pool_rows": []
+    },
+    {
+      "name": "AVSYNC_audio_monitor_out",
+      "fields": [
+        "SampleFreq",
+        "BitDepth",
+        "adr",
+        "bufSize",
+        "pageSize",
+        "timestamp",
+        "nowtime"
+      ],
+      "indexed": true,
+      "func_strs": false,
+      "pool_rows": [
+        "OWNER"
+      ]
+    }
+  ]
+}

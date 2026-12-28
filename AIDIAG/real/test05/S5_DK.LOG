@@ -1,0 +1,155 @@
+S5_CORE_V3_UI_OK
+drv=A bt=00000002 po=1 plg=00000015 hk=00000046 ui=000000BB pb1=BEB3F5A5 om=DFD5F0B3 rst=00000000 fpc=00000000
+=== S5_UI_DIAG ===
+egl dpy=0x00000001 surf=0x0D758200 ctx=0x0D77CA40 api=0x000030A1 draw=0x0D758200
+surf qw_ok=1 qw=1024 qh_ok=1 qh=768 used=960x640
+gpu rdy=1 reinit=1 ep=0/0 edst=0 etrm=0 rnd=802 skip=0
+err vg=0 last=0x00000000 stg=0 egl=0x00000000 ev=0/0 pb1h=0
+hdl pf=0x50000005 ps=0x50000006 img=0x00000000 octx=0x0D77CA40 ctr=0
+pb1 osd=1024x768 mode=0 vp=960x640 msk=0 sci=0
+mat_p=0x402AAAAB,0xC02AAAAB,0x412AAAAB,0x43A60000 mat_i=0x3F800000,0x3F800000
+rail zone=2 has_l2=0 l1=20/22 l2=0/0 rx=265 rw=667
+row[0] lw=275 vw=64 bw=275/64 rx=886
+row[1] lw=307 vw=64 bw=307/64 rx=886
+row[2] lw=128 vw=441 bw=128/441 rx=908
+row[3] lw=173 vw=815 bw=173/430 rx=908
+plg list=1 cnt=21 ok=21 err=0
+  P:beauty.s5p st=0 rc=0
+  P:hdrgm.s5p st=0 rc=0
+  P:v_patch.s5p st=0 rc=0
+  P:lumixlab.s5p st=0 rc=0
+  P:menu_bg.s5p st=0 rc=0
+  P:sfx.s5p st=0 rc=0
+  P:hzoom.s5p st=0 rc=0
+  P:lvcnd.s5p st=0 rc=0
+pages:
+  pg=0 lv=1 par=-1 it=0 t=插件功能
+  pg=1 lv=1 par=-1 it=6 t=去瑕疵
+  pg=2 lv=1 par=-1 it=6 t=HDR增益图
+  pg=3 lv=1 par=-1 it=10 t=视频解锁
+  pg=4 lv=1 par=-1 it=8 t=LUMIX Lab
+  pg=5 lv=1 par=-1 it=4 t=菜单美化
+  pg=6 lv=1 par=-1 it=0 t=提示音
+  pg=7 lv=2 par=6 it=5 t=对焦与全局
+  pg=8 lv=2 par=6 it=5 t=28槽管理
+  pg=9 lv=1 par=-1 it=7 t=混合变焦
+  pg=10 lv=1 par=-1 it=1 t=实时合成
+  pg=11 lv=1 par=-1 it=2 t=手持摇摇乐
+  pg=12 lv=1 par=-1 it=0 t=延时曝光
+  pg=13 lv=2 par=12 it=7 t=曝光规则
+  pg=14 lv=1 par=-1 it=8 t=SD卡加速
+  pg=15 lv=1 par=-1 it=4 t=Language Unlock
+  pg=16 lv=1 par=-1 it=4 t=连拍速度
+  pg=17 lv=1 par=-1 it=3 t=双原生ISO
+  pg=18 lv=1 par=-1 it=0 t=闪光灯优化
+  pg=19 lv=2 par=18 it=9 t=功能开关
+  pg=20 lv=2 par=18 it=7 t=参数调校
+  pg=21 lv=2 par=18 it=8 t=运行状态
+  pg=22 lv=2 par=18 it=11 t=使用帮助
+  pg=23 lv=1 par=-1 it=16 t=LUT
+  pg=24 lv=1 par=-1 it=3 t=关机快门帘
+  pg=25 lv=1 par=-1 it=9 t=波形图
+  pg=26 lv=1 par=-1 it=6 t=录制HUD
+  pg=27 lv=1 par=-1 it=4 t=AI 诊断
+  pg=28 lv=1 par=-1 it=4 t=AI 采集诊断
+  pg=29 lv=1 par=-1 it=0 t=全局设置
+  pg=30 lv=2 par=29 it=22 t=插件管理
+  pg=31 lv=2 par=29 it=5 t=配置管理
+  pg=32 lv=2 par=29 it=3 t=按键映射
+keys(7):
+  b0=0x00000001/0x00000000 b1=0x00000000 b2=0x00000000 k=3 z=2->0 l1=0 l2=0 c=0 d=1
+  b0=0x00000004/0x00000000 b1=0x00000000 b2=0x00000000 k=5 z=0->0 l1=21 l2=0 c=0 d=1
+  b0=0x00000004/0x00000000 b1=0x00000000 b2=0x00000000 k=5 z=0->0 l1=20 l2=0 c=0 d=1
+  b0=0x00000002/0x00000000 b1=0x00000000 b2=0x00000000 k=4 z=0->2 l1=20 l2=0 c=0 d=1
+  b0=0x00000010/0x00000000 b1=0x00000000 b2=0x00000000 k=7 z=2->2 l1=20 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=2->2 l1=20 l2=0 c=1 d=1
+  b0=0x00000010/0x00000000 b1=0x00000000 b2=0x00000000 k=7 z=2->2 l1=20 l2=0 c=1 d=1
+evts(2):
+  @287 GINI 0x0D77CA40 0x00050006 0x00000000
+  @3528 OPEN 0x00000000 0x00000001 0x00000000
+last_key id=7 b=0 m=0x00000010 scr=0x00000001 dm=1 KEY_CENTER
+=== S5_RING_LOG ===
+78 2873 9 4554 2274 9 6 0 0 0
+[AD] 23 10 10 0 10 18180 17720 9 1088 4690 9 6 0 0 0
+[AD] 24 10 10 0 10 8157 5726 9 7542 5530 9 11 0 0 0
+[AD] 25 10 10 0 10 30203 17213 9 22962 14058 9 16 0 0 0
+[AD] 26 10 10 0 10 32767 24857 9 23496 14191 9 16 0 0 0
+[AD] 27 10 10 0 10 32767 32767 9 32767 17866 9 16 0 0 0
+[AD] 28 10 10 0 10 32767 30773 9 24345 21839 9 16 0 0 0
+[AD] 29 10 10 0 10 31691 27357 9 16696 20371 9 16 0 0 0
+[AD] 30 10 10 0 10 32767 31425 9 22779 20220 9 15 0 0 0
+[AD] 31 10 10 0 10 833 981 9 447 428 9 5 0 0 0
+[AD] 32 10 10 0 10 883 687 9 494 424 9 4 0 0 0
+[AD] 33 10 10 0 10 888 731 9 1793 562 9 4 0 0 0
+[AD] 34 10 10 0 10 791 820 9 962 427 9 5 0 0 0
+[AD] 35 10 10 0 10 802 762 9 472 392 9 5 0 0 0
+[AD] 36 10 10 0 10 769 716 9 446 387 9 4 0 0 0
+[AD] 37 10 10 0 10 834 696 9 495 406 9 4 0 0 0
+[AD] 38 10 10 0 10 711 785 9 454 411 9 4 0 0 0
+[AD] 39 10 10 0 10 2340 1360 9 1564 1155 9 7 0 0 0
+[AIDIAG] end
+[shutoff] rc=12 rsn=0x001 vb=744 ev=0x02A sw=14->06 fl=0x00
+[core] pwr_off -> unload for warm-boot reload
+[prof] pwr_off=0ms
+[heap] acquired official Bank0 Cached DRAM slab
+[prof] boot bt=2 at=989ms s1=489ms drv=A
+[prof] list rd=22 cat=22 n=21
+[beauty] ready
+[prof] beauty.s5p io=15 init=0 ok
+[hdrgm] ABI v3 ISO 21496-1 Gain Map HDR plugin registered
+[prof] hdrgm.s5p io=15 init=1 ok
+[v_patch] unified video unlock + 3K OpenGate (48/50/60p) + 5.9K VBV2 plugin ready
+[prof] v_patch.s5p io=17 init=1 ok
+[lumixlab] init ok (USB-C + BLE + 5GHz AP)
+[prof] lumixlab.s5p io=27 init=0 ok
+[menu_bg] NEON cached official dark-menu wallpaper ready (Native ABI v3)
+[prof] menu_bg.s5p io=19 init=0 ok
+[sfx] 28-slot 48kHz streaming SFX ready (Core managed DRAM heap)
+[prof] sfx.s5p io=18 init=0 ok
+[hzoom] v2.5 ABI v3 8-BL (1:1 LV+JPEG + EXIF 0xA405 + 1x Reset) ready
+[prof] hzoom.s5p io=18 init=0 ok
+[lvcnd] LVC lighten/mean ready
+[prof] lvcnd.s5p io=15 init=0 ok
+[prof] highres.s5p io=18 init=0 ok
+[prof] timelaps.s5p io=18 init=0 ok
+[sd_fix] SD UHS-I current/cache/playback-remount fix ready
+[prof] sd_fix.s5p io=17 init=0 ok
+[cn_lang] registered (zero-EEPROM pure-RAM 27-language unlock)
+[prof] cn_lang.s5p io=22 init=0 ok
+[burst] E-Shutter burst unlock + telemetry ready (0x064A847C/7428/64D6)
+[prof] burst.s5p io=25 init=0 ok
+[dualiso] Manual Dual Native ISO ready (4-site pre-EEPROM flush guarded)
+[prof] dualiso.s5p io=13 init=0 ok
+[flash] 4-in-1 ready: TTL v4.5 + FLASH120 + MBURST + TTL-FastBurst + Fn2
+[prof] flash.s5p io=11 init=1 ok
+[lut17] initialized (CDU A/B + NEON + 3-Core SMP + PMU Profiler)
+[prof] lut17.s5p io=20 init=0 ok
+[shutoff] Power-off shutter curtain close plugin ready (Off/Once/Always)
+[prof] shutoff.s5p io=11 init=0 ok
+[wfm] 05_postboot1 WFM hook active @ 0x0727BEC2
+[wfm] Hardware Waveform & Vectorscope plugin ready (0x0727BEC2 -> AVIO_SetWfm)
+[prof] wfm.s5p io=11 init=0 ok
+[cinhud] recording HUD + telemetry status bar plugin ready
+[prof] cinhud.s5p io=11 init=0 ok
+[prof] AIDIAG.S5P io=11 init=0 ok
+[prof] AIDIAG2.S5P io=11 init=0 ok
+[core] debug_log=ON
+[devlink] usb ptp hook active
+[prof] core kv=23 sub=0 plg=368 cfg=1 hk=0 log=0 tot=392ms
+[core_v3+ui] ready
+[prof] hb1 at=1382ms cjk=0ms
+[GINI] 0x0D77CA40 0x00050006 0x00000000
+[v_patch] VPAT anc=11/11 hk=6/6 fmt=13/13
+[v_patch] live=NTSC(63) br=265M vbv2=258905 fmtA9=03FC og=1 ai=1 3k=2/17 pb3=2
+[A2] pre rec=0 vid=1 cfg=00010101 state=00010000 hw=00000000 slot=00000000
+[A2] init ret=00000001 sf=2 bd=0 flags=00000101 state=00010000
+[A2] initstop hw/slot/state: 00000000 00000000 00010000
+[AIDIAG2] end
+[AIDIAG2] v1 SampleFreq=2 BitDepth=0 FilMode=0 FadeIn=0 buf=1048576 page=2048 run_ms=2000
+[A2] pre rec=0 vid=1 cfg=00010101 state=00010000 hw=00000000 slot=00000000
+[A2] init ret=00000001 sf=2 bd=0 flags=00000101 state=00010000
+[A2] start ret=00000000 base=1B857880 hw=00000001 slot=0723EC4D
+[A2] run reason=1 elapsed=2022 cb=378 last=1B914080 v0=1B857880 v1=1B858080 v2=1B858880 v3=1B859080
+[A2] stop tries=1 hw=00000000 slot=00000000 r600=00000000 r604=1B857880 r608=00100000 r60c=00000004 r7d4=00000800 r7d8=00000000
+[A2] pcm nz_w=191452 first=0 last=194143 wr=1 tag=0076007E cb=378
+[AIDIAG2] end

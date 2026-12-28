@@ -1,0 +1,7 @@
+S5 助手 3.5.0 机身端源码。保留 MIT 许可及 THIRD_PARTY_NOTICES.md。
+解压后在 Linux 配置 Arm GNU GCC 13.2、GCC、Python 3.12 与 requirements.txt 中的依赖。
+以 python3 tools/build_devkit.py --mod-only --no-firmware --sanitize-host 构建 SD 核心和插件。
+完整验证另需 Node、QEMU ARM 和本机的原厂 V2.90、NET 3.0 文件。把随包 NET 固件副本放在 out 目录，
+使用 --mod-only --official <原厂文件> 验证。运行 python3 tools/run_qemu_suite.py --tier l2。
+触控用 python3 tests/test_ui_touch_qemu.py --firmware out/S5___V29_DEVKIT_NET.bin --mod-bin out/S5_DK.BIN --mods-dir out/mods --mod-manifest build/mod_manifest.json 单独测试。
+助手只分发 manifest.json 列出的 20 项，不分发 netssh 或 lidareye。安装和更新由助手管理，保留原底座。

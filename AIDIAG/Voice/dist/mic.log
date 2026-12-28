@@ -1,0 +1,84 @@
+[PASS] Memory map: 0 internal overlaps, 0 overlaps with 53 protected regions
+[PASS] Generated DevKit SDK artifacts -> /home/developer/s5diag350/work/sdk/include/generated
+[PASS] Touch: 75 messages released, 4 passed to stock, actions and isolation OK
+[PASS] Tier 1 Host Tests: Hook Engine (19/19, ABC*->AC*->C*, -7, -2) + UI Framework + KV A/B Store + s5_net/s5_bt/ZC + DevLink PTP + Managed DRAM Heap + Photo Pipeline SDK + s5_dir_list + s5_key + s5_sched/s5_sync + BLE GATT (Generic + LUMIX Lab) + LUMIX Lab TLS Resumption & Gallery/Video
+[PASS] 1. Fixed-point log2 accuracy: max_err=0.00045 EV (< 0.005 EV)
+[PASS] 2. V-Log/HLG Tone-Map & Gain Map LUT monotonicity: VLog[108]->SDR=123/GM=0, VLog[255]->SDR=255/GM=255, HLG[255]->GM=255
+[PASS] 3. ISO/TS 21496-1 APP2 binary layout verified (primary=36B, gainmap=93B)
+[PASS] 4. Grayscale Baseline JPEG encoder: 64x48 -> 1147 B (ISO21496+XMP+SOF0 valid)
+[PASS] 5. Panasonic MPF 2->3 rewrite & idempotency verified (preview@0x3A8 SOI..EOI OK, gainmap@0x3D0 SOI..EOI OK)
+[PASS] 6. All-black FDCT (UBSan-clean) & abort_flag verified (924 B)
+[PASS] 7. Malformed MPF 32-bit overflow guards verified (no OOB read)
+[PASS] 8. Multi-0xFF fill byte seg_start & mpf_tiff_pos verified
+ALL 8 HDRGM HOST TESTS PASSED!
+[PASS] Tier 1 Plugin Manager E2E: LIST.TXT + Canonical Sort + KV Retention + Auto-Scan + Toggle/Reorder + No-SD Retry/Flush + 24/32 Caps + Drive-B Fallback + Hidden-Root Reanchor
+Time-lapse AE: 7 test groups passed
+[PASS] 1. Model gate & anchor mismatch fail-closed (0 writes)
+[PASS] 2. Missing D/I-cache callbacks fail-closed (0 writes)
+[PASS] 3. Dual-alias D/I-cache + 3-hw apply(mid->last->first) & restore(last->first->mid) order verified
+[PASS] 4. Mid-apply write failure rollback preserves stock + WRITE_FAIL telemetry
+ALL 4 NROFF_CORE HOST TESTS PASSED!
+[PASS] Touch: 75 messages released, 4 passed to stock, actions and isolation OK
+[PASS] Tier 1 Host Tests: Hook Engine (19/19, ABC*->AC*->C*, -7, -2) + UI Framework + KV A/B Store + s5_net/s5_bt/ZC + DevLink PTP + Managed DRAM Heap + Photo Pipeline SDK + s5_dir_list + s5_key + s5_sched/s5_sync + BLE GATT (Generic + LUMIX Lab) + LUMIX Lab TLS Resumption & Gallery/Video
+[PASS] Tier 1 Plugin Manager E2E: LIST.TXT + Canonical Sort + KV Retention + Auto-Scan + Toggle/Reorder + No-SD Retry/Flush + 24/32 Caps + Drive-B Fallback + Hidden-Root Reanchor
+[PASS] 1. Fixed-point log2 accuracy: max_err=0.00045 EV (< 0.005 EV)
+[PASS] 2. V-Log/HLG Tone-Map & Gain Map LUT monotonicity: VLog[108]->SDR=123/GM=0, VLog[255]->SDR=255/GM=255, HLG[255]->GM=255
+[PASS] 3. ISO/TS 21496-1 APP2 binary layout verified (primary=36B, gainmap=93B)
+[PASS] 4. Grayscale Baseline JPEG encoder: 64x48 -> 1147 B (ISO21496+XMP+SOF0 valid)
+[PASS] 5. Panasonic MPF 2->3 rewrite & idempotency verified (preview@0x3A8 SOI..EOI OK, gainmap@0x3D0 SOI..EOI OK)
+[PASS] 6. All-black FDCT (UBSan-clean) & abort_flag verified (924 B)
+[PASS] 7. Malformed MPF 32-bit overflow guards verified (no OOB read)
+[PASS] 8. Multi-0xFF fill byte seg_start & mpf_tiff_pos verified
+ALL 8 HDRGM HOST TESTS PASSED!
+Time-lapse AE: 7 test groups passed
+[PASS] 1. Model gate & anchor mismatch fail-closed (0 writes)
+[PASS] 2. Missing D/I-cache callbacks fail-closed (0 writes)
+[PASS] 3. Dual-alias D/I-cache + 3-hw apply(mid->last->first) & restore(last->first->mid) order verified
+[PASS] 4. Mid-apply write failure rollback preserves stock + WRITE_FAIL telemetry
+ALL 4 NROFF_CORE HOST TESTS PASSED!
+========================================================================
+ lumix-s5-devkit (ABI v3 Chained + LIST.TXT) — 5-Gate Build & Verify
+========================================================================
+
+--- [Gate 1] Generate & Verify SSOT Registry (--no-firmware mode) ---
+[PASS] Font backend: Native DC-S5 V2.90 FDL vector font (0 B embedded .rodata, 0 B glyph cache .bss)
+
+--- [Gate 2] Tier 1 Host-Native Unit Tests (Hooks + KV Store + UI Framework + Live Refresh) ---
+
+--- [Gate 2+] Tier 1 Host-Native Unit Tests (ASan + UBSan) ---
+
+--- [Gate 3] ARMv7 Core Runtime + Relocatable .S5P Plugins & Safety Audits ---
+[PASS] Gate 3 [s5_devkit_core]: payload=95680 B, bss=55852 B, total=151532/262144 B (free=110612 B), FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=672 B
+[PASS] Gate 3 [plugin:aidiag.s5p]: payload=2720 B, bss=1324 B, relocs=75, total=3052 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=224 B
+[PASS] Gate 3 [plugin:aidiag2.s5p]: payload=5416 B, bss=136 B, relocs=211, total=6292 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=256 B
+[PASS] Gate 3 [plugin:aimic.s5p]: payload=9660 B, bss=848 B, relocs=379, total=11208 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=200 B
+[PASS] Gate 3 [plugin:beauty.s5p]: payload=4296 B, bss=40 B, relocs=111, total=4772 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=344 B
+[PASS] Gate 3 [plugin:burst.s5p]: payload=4960 B, bss=2904 B, relocs=103, total=5404 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=216 B
+[PASS] Gate 3 [plugin:cinhud.s5p]: payload=6152 B, bss=32 B, relocs=106, total=6608 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=256 B
+[PASS] Gate 3 [plugin:cn_lang.s5p]: payload=3076 B, bss=160 B, relocs=160, total=3748 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=32 B
+[PASS] Gate 3 [plugin:dualiso.s5p]: payload=3508 B, bss=56 B, relocs=107, total=3968 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=56 B
+[PASS] Gate 3 [plugin:flash.s5p]: payload=19740 B, bss=800 B, relocs=472, total=21660 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=88 B
+[PASS] Gate 3 [plugin:hdrgm.s5p]: payload=16256 B, bss=18704 B, relocs=252, total=17296 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=144 B
+[PASS] Gate 3 [plugin:highres.s5p]: payload=3512 B, bss=540 B, relocs=63, total=3796 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=64 B
+[PASS] Gate 3 [plugin:hzoom.s5p]: payload=8192 B, bss=124 B, relocs=314, total=9480 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=112 B
+[PASS] Gate 3 [plugin:lidareye.s5p]: payload=3556 B, bss=44 B, relocs=117, total=4056 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=40 B
+[PASS] Gate 3 [plugin:lumixlab.s5p]: payload=65536 B, bss=20000 B, relocs=940, total=69328 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=496 B
+[PASS] Gate 3 [plugin:lut17.s5p]: payload=66048 B, bss=19904 B, relocs=796, total=69264 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=384 B
+[PASS] Gate 3 [plugin:lvcnd.s5p]: payload=4204 B, bss=580 B, relocs=85, total=4576 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=96 B
+[PASS] Gate 3 [plugin:menu_bg.s5p]: payload=4224 B, bss=152 B, relocs=115, total=4716 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=120 B
+[PASS] Gate 3 [plugin:netssh.s5p]: payload=37476 B, bss=13432 B, relocs=705, total=40328 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=560 B
+[PASS] Gate 3 [plugin:sd_fix.s5p]: payload=3984 B, bss=64 B, relocs=148, total=4608 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=48 B
+[PASS] Gate 3 [plugin:sfx.s5p]: payload=8256 B, bss=5956 B, relocs=197, total=9076 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=160 B
+[PASS] Gate 3 [plugin:shutoff.s5p]: payload=5088 B, bss=64 B, relocs=91, total=5484 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=152 B
+[PASS] Gate 3 [plugin:spktr.s5p]: payload=107584 B, bss=19188 B, relocs=1120, total=112096 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=600 B
+[PASS] Gate 3 [plugin:timelaps.s5p]: payload=7056 B, bss=124 B, relocs=211, total=7932 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=392 B
+[PASS] Gate 3 [plugin:v_patch.s5p]: payload=19712 B, bss=708 B, relocs=450, total=21544 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=184 B
+[PASS] Gate 3 [plugin:wfm.s5p]: payload=5072 B, bss=76 B, relocs=189, total=5860 B, FPU=NEON-VFPv4(softfp), Zero-ARM-BLX=OK, max_stack=88 B
+
+[SKIP] Gate 4 (Base ROM pack) & Gate 5 (QEMU firmware suites) skipped in --no-firmware mode
+
+========================================================================
+ GATES 1-3 PASSED (firmware-free CI mode) in 43.63s!
+   SD Core Runtime      : /home/developer/s5diag350/work/out/S5_DK.BIN
+   SD Explicit Mods Dir : /home/developer/s5diag350/work/out/mods
+========================================================================

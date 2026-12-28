@@ -1,0 +1,3 @@
+# Minimal dependencies for sdkgen.py and build_devkit.build_s5p_plugin.
+capstone==5.0.9
+pyelftools==0.33

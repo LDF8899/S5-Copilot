@@ -1,0 +1,46 @@
+[PASS] Preflight doctor OK (12 checks, 0 warn)
+========================================================================
+ Running QEMU Suites (aidiag, allplg)
+ QEMU: /home/developer/s5diag350/deps/usr/bin/qemu-system-arm [L2(-M none) only]
+========================================================================
+
+>>> [aidiag] /home/developer/s5diag350/venv/bin/python /home/developer/s5diag350/work/tools/test_aidiag_qemu.py --firmware /home/developer/s5diag350/work/out/S5___V29_DEVKIT_NET.bin --mod-bin /home/developer/s5diag350/work/out/S5_DK.BIN --mods-dir /home/developer/s5diag350/work/out/mods --mod-manifest /home/developer/s5diag350/work/build/mod_manifest.json --qemu /home/developer/s5diag350/deps/usr/bin/qemu-system-arm
+[PASS] Unpacked 3 verified components from S5___V29_DEVKIT_NET.bin -> /tmp/s5-aidiag-_cpdjya_/parts
+Card layout: 20 active; arena bytes: 342784
+[PASS] AIDIAG logging gate, mode changes, peaks, invalid samples, REC guard, delayed flush, early finish and hot unload
+[PASS] Suite 'aidiag' finished in 3.91s
+
+>>> [allplg] /home/developer/s5diag350/venv/bin/python /home/developer/s5diag350/work/tools/test_all_plugins_qemu.py --firmware /home/developer/s5diag350/work/out/S5___V29_DEVKIT_NET.bin --mod-bin /home/developer/s5diag350/work/out/S5_DK.BIN --mods-dir /home/developer/s5diag350/work/out/mods --mod-manifest /home/developer/s5diag350/work/build/mod_manifest.json --qemu /home/developer/s5diag350/deps/usr/bin/qemu-system-arm
+[PASS] Unpacked 3 verified components from S5___V29_DEVKIT_NET.bin -> /tmp/s5-allplg-qemu-u7wdq235/unpacked
+[INFO] loaded=23 failed=0 arena_used=524672 trace='VSBSFWHDCBKNXEZC' ui=(44/64 pages, 255/512 items, 8/24 huds)
+       hdrgm.s5p      status=0   rc=0
+       lut17.s5p      status=0   rc=0
+       v_patch.s5p    status=0   rc=0
+       sfx.s5p        status=0   rc=0
+       menu_bg.s5p    status=0   rc=0
+       spktr.s5p      status=0   rc=0
+       flash.s5p      status=0   rc=0
+       wfm.s5p        status=0   rc=0
+       cinhud.s5p     status=0   rc=0
+       dualiso.s5p    status=0   rc=0
+       shutoff.s5p    status=0   rc=0
+       cn_lang.s5p    status=0   rc=0
+       burst.s5p      status=0   rc=0
+       sd_fix.s5p     status=0   rc=0
+       netssh.s5p     status=0   rc=0
+       lumixlab.s5p   status=0   rc=0
+       lidareye.s5p   status=0   rc=0
+       timelaps.s5p   status=0   rc=0
+       hzoom.s5p      status=0   rc=0
+       beauty.s5p     status=0   rc=0
+       highres.s5p    status=0   rc=0
+       lvcnd.s5p      status=0   rc=0
+       aidiag.s5p     status=0   rc=0
+[PASS] All-plugins co-load: 23 plugins, arena_used=524672/1036288 B, UI=44/64 pages, 255/512 items, 8/24 huds
+[PASS] Suite 'allplg' finished in 9.85s
+
+========================================================================
+  [PASS] aidiag   ( 3.91s)
+  [PASS] allplg   ( 9.85s)
+ Total: 13.76s | Report -> /home/developer/s5diag350/work/out/qemu_suite_report.json
+========================================================================

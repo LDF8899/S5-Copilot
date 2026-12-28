@@ -1,0 +1,12 @@
+/home/developer/s5diag350/work/sdk/include/s5_plugin_abi.h:276:19:s5_sys_log_enabled	8	static
+/home/developer/s5diag350/work/plugins/aidiag.c:76:13:put	0	static
+/home/developer/s5diag350/work/plugins/aidiag.c:80:13:num	32	static
+/home/developer/s5diag350/work/plugins/aidiag.c:105:13:finish	8	static
+/home/developer/s5diag350/work/plugins/aidiag.c:161:13:status	16	static
+/home/developer/s5diag350/work/plugins/aidiag.c:171:13:levels	24	static
+/home/developer/s5diag350/work/plugins/aidiag.c:179:12:reg	24	static
+/home/developer/s5diag350/work/plugins/aidiag.c:204:13:deinit	8	static
+/home/developer/s5diag350/work/plugins/aidiag.c:113:13:flush_job	224	static
+/home/developer/s5diag350/work/plugins/aidiag.c:124:13:poll	96	static
+/home/developer/s5diag350/work/plugins/aidiag.c:147:13:action	16	static
+/home/developer/s5diag350/work/plugins/aidiag.c:215:21:s5_plugin_entry	0	static

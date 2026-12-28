@@ -1,0 +1,7 @@
+ע: C:\Users\Developer\Documents\ChatGPT\���¹̼�\AIDIAG\Voice\android\src\LinkService.javaʹ�û򸲸����ѹ�ʱ�� API��
+ע: �й���ϸ��Ϣ, ��ʹ�� -Xlint:deprecation ���±��롣
+C:\Users\Developer\AppData\Local\Temp\tmp2q8oasru\test.zip: 1 file pushed, 0 skipped. 20.7 MB/s (5076 bytes in 0.000s)
+C:\Users\Developer\Documents\ChatGPT\松下固件\AIDIAG\Voice\dist\S5Voice.apk: 1 file pushed, 0 skipped. 91.7 MB/s (41297 bytes in 0.000s)
+PASS ASR multipart, transcript, search selection, chat JSON, display, empty response and 401/402
+PASS TTS WAV validation, 24k to 48k, 20 second limit and chunk bounds
+PASS quiet pause compensation and WPA2/WPA3 Wi-Fi-only network requests

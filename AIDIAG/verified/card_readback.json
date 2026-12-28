@@ -1,0 +1,29 @@
+{
+  "verified": true,
+  "plugin_sha256": "3bfa3d37b4a8b9c2db6887ae36e33c5d7633bc484e0c151c0948dfc388d3c946",
+  "active": [
+    "beauty.s5p",
+    "hdrgm.s5p",
+    "v_patch.s5p",
+    "lumixlab.s5p",
+    "menu_bg.s5p",
+    "sfx.s5p",
+    "hzoom.s5p",
+    "lvcnd.s5p",
+    "highres.s5p",
+    "timelaps.s5p",
+    "sd_fix.s5p",
+    "cn_lang.s5p",
+    "burst.s5p",
+    "dualiso.s5p",
+    "flash.s5p",
+    "lut17.s5p",
+    "shutoff.s5p",
+    "wfm.s5p",
+    "cinhud.s5p",
+    "AIDIAG.S5P"
+  ],
+  "old_sha256": "4c50f8daed64eab393f93705a2969d69268f1f4ce561265e1c35dcf1c5231dbf",
+  "new_sha256": "59c3925ceec7323b68114681bd018cdd7eee00e321fdf86af8113f79293fa71c",
+  "untouched": 24
+}

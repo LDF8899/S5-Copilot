@@ -1,0 +1,3 @@
+[PASS] Unpacked 3 verified components from S5___V29_DEVKIT_NET.bin -> /tmp/s5-aidiag-cxpouxgc/parts
+Card layout: 20 active; arena bytes: 342784
+[PASS] AIDIAG logging gate, mode changes, peaks, invalid samples, REC guard, delayed flush, early finish and hot unload

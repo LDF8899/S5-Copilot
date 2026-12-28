@@ -1,0 +1,60 @@
+check 0
+[AIMIC] TCP accepted
+[AIMIC] ready
+ready 0
+[AIMIC] start failed
+[AIMIC] capture
+[AIMIC] ms=30 pages=3 kept=0 gap=1 irq=4 off=0,2048,4096 first=0 bad=3/8192
+[AIMIC] discarded held=1
+[AIMIC] capture
+[AIMIC] ms=30 pages=0 kept=0 gap=1 irq=12 off=1,1,1 first=0 bad=11/1
+[AIMIC] discarded held=1
+[AIMIC] capture
+[AIMIC] ms=30 pages=3 kept=0 gap=1 irq=4 off=0,2048,4096 first=0 bad=3/1048576
+[AIMIC] discarded held=1
+[AIMIC] capture
+[AIMIC] ms=64 pages=6 kept=4 gap=0 irq=6 off=241664,243712,245760 first=118
+[AIMIC] discarded held=0
+[AIMIC] capture
+[AIMIC] ms=64 pages=6 kept=4 gap=0 irq=6 off=253952,256000,258048 first=124
+[AIMIC] discarded held=0
+[AIMIC] capture
+[AIMIC] ms=64 pages=6 kept=4 gap=0 irq=6 off=266240,268288,270336 first=130
+[AIMIC] discarded held=0
+[AIMIC] capture
+[AIMIC] ms=64 pages=6 kept=4 gap=0 irq=6 off=278528,280576,282624 first=136
+[AIMIC] discarded held=0
+[AIMIC] capture
+[AIMIC] ms=64 pages=6 kept=4 gap=0 irq=6 off=290816,292864,294912 first=142
+[AIMIC] discarded held=0
+PASS: five nonzero starts stay recording past first heartbeat; invalid offsets and mid-clip gaps rejected
+[AIMIC] capture
+[AIMIC] ms=30 pages=512 kept=0 gap=0 irq=512 off=0,2048,4096 first=0
+[AIMIC] discarded held=1
+[AIMIC] capture
+[AIMIC] ms=30 pages=0 kept=0 gap=0 irq=0 off=0,0,0 first=0
+[AIMIC] discarded held=0
+[AIMIC] capture
+[AIMIC] ms=630 pages=0 kept=0 gap=0 irq=0 off=0,0,0 first=0
+[AIMIC] discarded held=1
+[AIMIC] capture
+[AIMIC] ms=30 pages=0 kept=0 gap=0 irq=0 off=0,0,0 first=0
+[AIMIC] discarded held=1
+[AIMIC] capture
+[AIMIC] ms=8032 pages=1502 kept=1500 gap=0 irq=1502 off=0,2048,4096 first=0
+[AIMIC] sending
+voice 768000
+PASS clip 1 (768000 bytes)
+[AIMIC] ACK
+[AIMIC] capture
+[AIMIC] ms=12000 pages=2250 kept=2248 gap=0 irq=2253 off=4294967168,2048,2048 first=511
+[AIMIC] sending
+voice 1150976
+PASS clip 2 (1150976 bytes)
+[AIMIC] ACK
+[AIMIC] capture
+[AIMIC] disconnected
+[AIMIC] disconnected
+PASS: LVF, REC, cancel, DMA gap/overrun, memory pressure, ring wraps, timeout, disconnect and ACK
+voice 65536
+PASS incomplete third frame kept second file intact

@@ -1,0 +1,24 @@
+{
+  "qemu": {
+    "path": "/home/developer/s5diag350/deps/usr/bin/qemu-system-arm",
+    "version": "QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3)",
+    "has_pvc03v": false,
+    "tiers": "L2(-M none) only"
+  },
+  "total_duration_s": 11.27,
+  "all_passed": true,
+  "suites": [
+    {
+      "suite": "aimic",
+      "status": "PASS",
+      "returncode": 0,
+      "duration_s": 1.57
+    },
+    {
+      "suite": "allplg",
+      "status": "PASS",
+      "returncode": 0,
+      "duration_s": 9.7
+    }
+  ]
+}

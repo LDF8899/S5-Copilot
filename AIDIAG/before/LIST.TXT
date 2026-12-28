@@ -1,0 +1,39 @@
+# Luminol explicit plugin load list (strict FAT32 8.3, top-to-bottom Hook & UI order)
+# Lines starting with # are disabled. Only listed .s5p files are loaded.
+# beauty.s5p
+# burst.s5p
+# cinhud.s5p
+# cn_lang.s5p
+# dualiso.s5p
+# flash.s5p
+# hdrgm.s5p
+# highres.s5p
+# hzoom.s5p
+# lvcnd.s5p
+# menu_bg.s5p
+# sd_fix.s5p
+# sfx.s5p
+# shutoff.s5p
+# Beta plugin (mutually exclusive with lut17.s5p; requires A:\SPK\):
+# spktr.s5p
+# timelaps.s5p
+# wfm.s5p
+beauty.s5p
+hdrgm.s5p
+v_patch.s5p
+lumixlab.s5p
+menu_bg.s5p
+sfx.s5p
+hzoom.s5p
+lvcnd.s5p
+highres.s5p
+timelaps.s5p
+sd_fix.s5p
+cn_lang.s5p
+burst.s5p
+dualiso.s5p
+flash.s5p
+lut17.s5p
+shutoff.s5p
+wfm.s5p
+cinhud.s5p

@@ -1,0 +1,107 @@
+S5_CORE_V3_UI_OK
+drv=A bt=00000001 po=1 plg=00000014 hk=00000040 ui=000000B6 pb1=BEB3F5A5 om=DFD5F0B3 rst=00000000 fpc=00000000
+=== S5_UI_DIAG ===
+egl dpy=0x00000001 surf=0x00000002 ctx=0xCAFE0001 api=0x000030A1 draw=0x00000002
+surf qw_ok=1 qw=1024 qh_ok=1 qh=768 used=960x640
+gpu rdy=1 reinit=1 ep=0/0 edst=0 etrm=0 rnd=1 skip=0
+err vg=0 last=0x00000000 stg=0 egl=0x00000000 ev=0/0 pb1h=0
+hdl pf=0x00000100 ps=0x00000101 img=0x00000000 octx=0xCAFE0001 ctr=1
+pb1 osd=1024x768 mode=0 vp=960x640 msk=1 sci=1
+mat_p=0x3F800000,0x3F800000,0x41880000,0x41B80000 mat_i=0x3F800000,0x3F800000
+rail zone=2 has_l2=0 l1=19/21 l2=0/0 rx=265 rw=667
+row[0] lw=224 vw=64 bw=224/64 rx=886
+row[1] lw=128 vw=132 bw=128/132 rx=908
+row[2] lw=160 vw=24 bw=160/24 rx=908
+row[3] lw=160 vw=24 bw=160/24 rx=908
+plg list=1 cnt=20 ok=20 err=0
+  P:beauty.s5p st=0 rc=0
+  P:hdrgm.s5p st=0 rc=0
+  P:v_patch.s5p st=0 rc=0
+  P:lumixlab.s5p st=0 rc=0
+  P:menu_bg.s5p st=0 rc=0
+  P:sfx.s5p st=0 rc=0
+  P:hzoom.s5p st=0 rc=0
+  P:lvcnd.s5p st=0 rc=0
+pages:
+  pg=0 lv=1 par=-1 it=0 t=插件功能
+  pg=1 lv=1 par=-1 it=6 t=去瑕疵
+  pg=2 lv=1 par=-1 it=6 t=HDR增益图
+  pg=3 lv=1 par=-1 it=10 t=视频解锁
+  pg=4 lv=1 par=-1 it=8 t=LUMIX Lab
+  pg=5 lv=1 par=-1 it=4 t=菜单美化
+  pg=6 lv=1 par=-1 it=0 t=提示音
+  pg=7 lv=2 par=6 it=5 t=对焦与全局
+  pg=8 lv=2 par=6 it=5 t=28槽管理
+  pg=9 lv=1 par=-1 it=7 t=混合变焦
+  pg=10 lv=1 par=-1 it=1 t=实时合成
+  pg=11 lv=1 par=-1 it=2 t=手持摇摇乐
+  pg=12 lv=1 par=-1 it=0 t=延时曝光
+  pg=13 lv=2 par=12 it=7 t=曝光规则
+  pg=14 lv=1 par=-1 it=8 t=SD卡加速
+  pg=15 lv=1 par=-1 it=4 t=Language Unlock
+  pg=16 lv=1 par=-1 it=4 t=连拍速度
+  pg=17 lv=1 par=-1 it=3 t=双原生ISO
+  pg=18 lv=1 par=-1 it=0 t=闪光灯优化
+  pg=19 lv=2 par=18 it=9 t=功能开关
+  pg=20 lv=2 par=18 it=7 t=参数调校
+  pg=21 lv=2 par=18 it=8 t=运行状态
+  pg=22 lv=2 par=18 it=11 t=使用帮助
+  pg=23 lv=1 par=-1 it=16 t=LUT
+  pg=24 lv=1 par=-1 it=3 t=关机快门帘
+  pg=25 lv=1 par=-1 it=9 t=波形图
+  pg=26 lv=1 par=-1 it=6 t=录制HUD
+  pg=27 lv=1 par=-1 it=4 t=AI 诊断
+  pg=28 lv=1 par=-1 it=0 t=全局设置
+  pg=29 lv=2 par=28 it=21 t=插件管理
+  pg=30 lv=2 par=28 it=5 t=配置管理
+  pg=31 lv=2 par=28 it=3 t=按键映射
+keys(0):
+evts(3):
+  @0 OPEN 0x0000001B 0x00000000 0x00000000
+  @1000 GINI 0xCAFE0001 0x01000101 0x00000000
+  @1000 CLOS 0x00000001 0x00000001 0x00000000
+=== S5_RING_LOG ===
+[GINI] 0xCAFE0001 0x01000101 0x00000000
+[CLOS] 0x00000001 0x00000001 0x00000000
+[AIDIAG] v1 sec n video rec meter L R changes codecL codecR changes bars invalid wifi key
+[AD] 0 9 0 0 0 8 20 8 308 21 8 0 0 0 0
+[AD] 1 9 0 0 0 18 20 8 308 21 8 0 0 0 0
+[AD] 2 9 0 0 0 28 20 8 308 21 8 0 0 0 0
+[AD] 3 9 0 0 0 38 20 8 308 21 8 0 0 0 0
+[AD] 4 9 0 0 0 48 20 8 308 21 8 0 0 0 0
+[AD] 5 9 0 0 0 58 20 8 308 21 8 0 0 0 0
+[AD] 6 9 0 0 0 68 20 8 0 0 0 0 2 0 0
+[AD] 7 9 0 0 0 78 20 8 308 21 8 0 0 0 0
+[AD] 8 9 0 0 0 88 20 8 308 21 8 0 0 0 0
+[AD] 9 9 0 0 0 98 20 8 308 21 8 0 0 0 0
+[AD] 10 9 9 0 9 108 20 8 308 21 8 7 0 0 0
+[AD] 11 9 9 0 9 118 20 8 308 21 8 7 0 0 0
+[AD] 12 9 9 0 9 128 20 8 308 21 8 7 0 0 0
+[AD] 13 9 9 0 9 138 20 8 308 21 8 7 0 0 0
+[AD] 14 9 9 0 9 148 20 8 308 21 8 7 0 0 0
+[AD] 15 9 9 0 9 158 20 8 308 21 8 7 0 0 0
+[AD] 16 9 9 0 9 168 20 8 308 21 8 7 0 0 0
+[AD] 17 9 9 0 9 178 20 8 308 21 8 7 0 0 0
+[AD] 18 9 9 0 9 188 20 8 308 21 8 7 0 0 0
+[AD] 19 9 9 0 9 198 20 8 308 21 8 7 0 0 0
+[AD] 20 9 9 0 9 208 20 8 308 21 8 7 0 0 0
+[AD] 21 9 9 0 9 218 20 8 308 21 8 7 0 0 0
+[AD] 22 9 9 0 9 228 20 8 308 21 8 7 0 0 0
+[AD] 23 9 9 0 9 238 20 8 308 21 8 7 0 0 0
+[AD] 24 9 9 0 9 248 20 8 308 21 8 7 0 0 0
+[AD] 25 9 9 9 9 258 20 8 308 21 8 7 0 0 0
+[AD] 26 9 9 9 9 268 20 8 308 21 8 7 0 0 0
+[AD] 27 9 9 9 9 278 20 8 308 21 8 7 0 0 0
+[AD] 28 9 9 9 9 288 20 8 308 21 8 7 0 0 0
+[AD] 29 9 9 9 9 298 20 8 308 21 8 7 0 0 0
+[AD] 30 9 9 9 9 308 20 8 308 21 8 7 0 0 0
+[AD] 31 9 9 9 9 318 20 8 308 21 8 7 0 0 0
+[AD] 32 9 9 9 9 328 20 8 308 21 8 7 0 0 0
+[AD] 33 9 9 9 9 338 20 8 308 21 8 7 0 0 0
+[AD] 34 9 9 9 9 348 20 8 308 21 8 7 0 0 0
+[AD] 35 9 9 9 9 358 20 8 308 21 8 7 0 0 0
+[AD] 36 9 9 9 9 368 20 8 308 21 8 7 0 0 0
+[AD] 37 9 9 9 9 378 20 8 308 21 8 7 0 0 0
+[AD] 38 9 9 9 9 388 20 8 308 21 8 7 0 0 0
+[AD] 39 9 9 9 9 398 20 8 308 21 8 7 0 0 0
+[AIDIAG] end

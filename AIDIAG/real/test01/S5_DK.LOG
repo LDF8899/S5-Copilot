@@ -1,0 +1,162 @@
+S5_CORE_V3_UI_OK
+drv=A bt=0000000A po=1 plg=00000014 hk=00000046 ui=000000B6 pb1=BEB3F5A5 om=DFD5F0B3 rst=00000000 fpc=00000000
+=== S5_UI_DIAG ===
+egl dpy=0x00000001 surf=0x0D758200 ctx=0x0D77CA40 api=0x000030A1 draw=0x0D758200
+surf qw_ok=1 qw=1024 qh_ok=1 qh=768 used=960x640
+gpu rdy=1 reinit=1 ep=0/0 edst=0 etrm=0 rnd=1617 skip=0
+err vg=0 last=0x00000000 stg=0 egl=0x00000000 ev=0/0 pb1h=0
+hdl pf=0x50000005 ps=0x50000008 img=0x00000000 octx=0x0D77CA40 ctr=0
+pb1 osd=1024x768 mode=0 vp=960x640 msk=0 sci=0
+mat_p=0x402AAAAB,0xC02AAAAB,0x412AAAAB,0x43A60000 mat_i=0x3F800000,0x3F800000
+rail zone=2 has_l2=0 l1=0/21 l2=0/0 rx=265 rw=667
+row[0] lw=96 vw=64 bw=96/64 rx=886
+row[1] lw=64 vw=64 bw=64/64 rx=886
+row[2] lw=128 vw=64 bw=128/64 rx=886
+row[3] lw=128 vw=19 bw=128/19 rx=886
+plg list=1 cnt=20 ok=20 err=0
+  P:beauty.s5p st=0 rc=0
+  P:hdrgm.s5p st=0 rc=0
+  P:v_patch.s5p st=0 rc=0
+  P:lumixlab.s5p st=0 rc=0
+  P:menu_bg.s5p st=0 rc=0
+  P:sfx.s5p st=0 rc=0
+  P:hzoom.s5p st=0 rc=0
+  P:lvcnd.s5p st=0 rc=0
+pages:
+  pg=0 lv=1 par=-1 it=0 t=插件功能
+  pg=1 lv=1 par=-1 it=6 t=去瑕疵
+  pg=2 lv=1 par=-1 it=6 t=HDR增益图
+  pg=3 lv=1 par=-1 it=10 t=视频解锁
+  pg=4 lv=1 par=-1 it=8 t=LUMIX Lab
+  pg=5 lv=1 par=-1 it=4 t=菜单美化
+  pg=6 lv=1 par=-1 it=0 t=提示音
+  pg=7 lv=2 par=6 it=5 t=对焦与全局
+  pg=8 lv=2 par=6 it=5 t=28槽管理
+  pg=9 lv=1 par=-1 it=7 t=混合变焦
+  pg=10 lv=1 par=-1 it=1 t=实时合成
+  pg=11 lv=1 par=-1 it=2 t=手持摇摇乐
+  pg=12 lv=1 par=-1 it=0 t=延时曝光
+  pg=13 lv=2 par=12 it=7 t=曝光规则
+  pg=14 lv=1 par=-1 it=8 t=SD卡加速
+  pg=15 lv=1 par=-1 it=4 t=Language Unlock
+  pg=16 lv=1 par=-1 it=4 t=连拍速度
+  pg=17 lv=1 par=-1 it=3 t=双原生ISO
+  pg=18 lv=1 par=-1 it=0 t=闪光灯优化
+  pg=19 lv=2 par=18 it=9 t=功能开关
+  pg=20 lv=2 par=18 it=7 t=参数调校
+  pg=21 lv=2 par=18 it=8 t=运行状态
+  pg=22 lv=2 par=18 it=11 t=使用帮助
+  pg=23 lv=1 par=-1 it=16 t=LUT
+  pg=24 lv=1 par=-1 it=3 t=关机快门帘
+  pg=25 lv=1 par=-1 it=9 t=波形图
+  pg=26 lv=1 par=-1 it=6 t=录制HUD
+  pg=27 lv=1 par=-1 it=4 t=AI 诊断
+  pg=28 lv=1 par=-1 it=0 t=全局设置
+  pg=29 lv=2 par=28 it=21 t=插件管理
+  pg=30 lv=2 par=28 it=5 t=配置管理
+  pg=31 lv=2 par=28 it=3 t=按键映射
+keys(16):
+  b0=0x00000010/0x00000000 b1=0x00000000 b2=0x00000000 k=7 z=2->2 l1=19 l2=0 c=0 d=1
+  b0=0x00000100/0x00000000 b1=0x00000000 b2=0x00000000 k=19 z=2->2 l1=19 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=12 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=13 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=14 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=15 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=16 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=17 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=18 l2=0 c=0 d=1
+  b0=0x00000008/0x00000000 b1=0x00000000 b2=0x00000000 k=6 z=0->0 l1=19 l2=0 c=0 d=1
+  b0=0x00000010/0x00000000 b1=0x00000000 b2=0x00000000 k=7 z=0->
+=== S5_RING_LOG ===
+] boot bt=10 at=1173ms s1=663ms drv=A
+[prof] list rd=25 cat=21 n=20
+[beauty] ready
+[prof] beauty.s5p io=21 init=0 ok
+[hdrgm] ABI v3 ISO 21496-1 Gain Map HDR plugin registered
+[prof] hdrgm.s5p io=17 init=0 ok
+[v_patch] unified video unlock + 3K OpenGate (48/50/60p) + 5.9K VBV2 plugin ready
+[prof] v_patch.s5p io=17 init=1 ok
+[lumixlab] init ok (USB-C + BLE + 5GHz AP)
+[prof] lumixlab.s5p io=32 init=0 ok
+[menu_bg] NEON cached official dark-menu wallpaper ready (Native ABI v3)
+[prof] menu_bg.s5p io=16 init=0 ok
+[sfx] 28-slot 48kHz streaming SFX ready (Core managed DRAM heap)
+[prof] sfx.s5p io=15 init=0 ok
+[hzoom] v2.5 ABI v3 8-BL (1:1 LV+JPEG + EXIF 0xA405 + 1x Reset) ready
+[prof] hzoom.s5p io=19 init=0 ok
+[lvcnd] LVC lighten/mean ready
+[prof] lvcnd.s5p io=14 init=0 ok
+[prof] highres.s5p io=18 init=0 ok
+[prof] timelaps.s5p io=17 init=0 ok
+[sd_fix] SD UHS-I current/cache/playback-remount fix ready
+[prof] sd_fix.s5p io=17 init=0 ok
+[cn_lang] registered (zero-EEPROM pure-RAM 27-language unlock)
+[prof] cn_lang.s5p io=22 init=0 ok
+[burst] E-Shutter burst unlock + telemetry ready (0x064A847C/7428/64D6)
+[prof] burst.s5p io=25 init=0 ok
+[dualiso] Manual Dual Native ISO ready (4-site pre-EEPROM flush guarded)
+[prof] dualiso.s5p io=14 init=0 ok
+[flash] 4-in-1 ready: TTL v4.5 + FLASH120 + MBURST + TTL-FastBurst + Fn2
+[prof] flash.s5p io=11 init=0 ok
+[lut17] initialized (CDU A/B + NEON + 3-Core SMP + PMU Profiler)
+[prof] lut17.s5p io=21 init=0 ok
+[shutoff] Power-off shutter curtain close plugin ready (Off/Once/Always)
+[prof] shutoff.s5p io=11 init=0 ok
+[wfm] 05_postboot1 WFM hook active @ 0x0727BEC2
+[wfm] Hardware Waveform & Vectorscope plugin ready (0x0727BEC2 -> AVIO_SetWfm)
+[prof] wfm.s5p io=11 init=0 ok
+[cinhud] recording HUD + telemetry status bar plugin ready
+[prof] cinhud.s5p io=11 init=0 ok
+[prof] AIDIAG.S5P io=11 init=0 ok
+[core] debug_log=ON
+[devlink] usb ptp hook active
+[prof] core kv=29 sub=1 plg=367 cfg=1 hk=0 log=0 tot=398ms
+[core_v3+ui] ready
+[prof] hb1 at=1572ms cjk=0ms
+[v_patch] VPAT anc=11/11 hk=6/6 fmt=13/13
+[v_patch] live=NTSC(63) br=265M vbv2=258905 fmtA9=03FC og=1 ai=1 3k=2/17 pb3=2
+[GINI] 0x0D77CA40 0x00050008 0x00000000
+[CLOS] 0x00000001 0x000001D6 0x00000000
+[CLOS] 0x00000001 0x000004FC 0x00000000
+[AIDIAG] v1 sec n video rec meter L R changes codecL codecR changes bars invalid wifi key
+[AD] 0 9 0 0 0 0 0 0 1068 1068 8 0 0 0 7
+[AD] 1 10 0 0 0 0 0 0 246 245 9 0 0 0 0
+[AD] 2 10 0 0 0 0 0 0 32767 32767 9 0 0 0 0
+[AD] 3 10 0 0 0 0 0 0 2019 2019 9 0 0 0 0
+[AD] 4 10 0 0 0 0 0 0 1913 1913 9 0 0 0 0
+[AD] 5 10 0 0 0 0 0 0 2550 2550 9 0 0 0 0
+[AD] 6 10 0 0 0 0 0 0 18867 18867 9 0 0 0 0
+[AD] 7 10 0 0 0 0 0 0 2019 2019 9 0 0 0 0
+[AD] 8 10 0 0 0 0 0 0 27124 27124 9 0 0 0 0
+[AD] 9 10 0 0 0 0 0 0 10937 10937 9 0 0 0 0
+[AD] 10 10 0 0 0 0 0 0 752 752 9 0 0 0 0
+[AD] 11 10 0 0 0 0 0 0 613 613 9 0 0 0 0
+[AD] 12 10 0 0 0 0 0 0 20516 20516 9 0 0 0 0
+[AD] 13 10 0 0 0 0 0 0 15196 15196 9 0 0 0 0
+[AD] 14 10 0 0 0 0 0 0 967 967 9 0 0 0 0
+[AD] 15 10 0 0 0 0 0 0 997 997 9 0 0 0 0
+[AD] 16 10 0 0 0 0 0 0 508 508 9 0 0 0 0
+[AD] 17 10 0 0 0 0 0 0 1559 1559 9 0 0 0 0
+[AD] 18 10 0 0 0 0 0 0 6874 6874 9 0 0 0 0
+[AD] 19 10 0 0 0 0 0 0 20446 20446 9 0 0 0 0
+[AD] 20 10 8 0 0 0 0 0 3860 3860 9 0 0 0 0
+[AD] 21 10 10 0 0 0 0 0 1692 1692 9 0 0 0 0
+[AD] 22 10 10 0 0 0 0 0 309 309 9 0 0 0 0
+[AD] 23 10 10 0 0 0 0 0 9384 9384 9 0 0 0 0
+[AD] 24 10 10 0 0 0 0 0 14421 14421 9 0 0 0 0
+[AD] 25 10 10 0 0 0 0 0 401 401 9 0 0 0 0
+[AD] 26 10 10 0 0 0 0 0 272 272 9 0 0 0 0
+[AD] 27 10 10 0 0 0 0 0 12751 12751 9 0 0 0 0
+[AD] 28 10 10 0 0 0 0 0 14824 14824 9 0 0 0 0
+[AD] 29 10 10 0 0 0 0 0 2590 2590 9 0 0 0 0
+[AD] 30 10 10 0 0 0 0 0 350 350 9 0 0 0 0
+[AD] 31 10 10 0 0 0 0 0 655 655 9 0 0 0 0
+[AD] 32 10 10 0 0 0 0 0 743 743 9 0 0 0 0
+[AD] 33 10 10 0 0 0 0 0 321 321 9 0 0 0 0
+[AD] 34 10 10 0 0 0 0 0 3227 3227 9 0 0 0 0
+[AD] 35 10 10 3 0 0 0 0 8086 8086 9 0 0 0 1
+[AD] 36 8 8 8 0 1871 1405 7 661 678 7 0 0 0 0
+[AD] 37 9 9 9 0 32767 25021 8 26092 18966 8 0 0 0 0
+[AD] 38 9 9 9 0 30535 15586 8 20311 15576 8 0 0 0 0
+[AD] 39 9 9 9 0 32767 20800 8 23640 17301 8 0 0 0 0
+[AIDIAG] end

@@ -1,0 +1,46 @@
+check 0
+[AIMIC] TCP accepted
+[AIMIC] ready
+ready 0
+[AIMIC] start failed
+[AIMIC] capture
+[AIMIC] ms=30 pages=1 kept=0 gap=1
+[AIMIC] discarded
+[AIMIC] capture
+[AIMIC] ms=30 pages=512 kept=0 gap=0
+[AIMIC] discarded
+[AIMIC] capture
+[AIMIC] ms=30 pages=0 kept=0 gap=0
+[AIMIC] discarded
+[AIMIC] capture
+[AIMIC] ms=630 pages=0 kept=0 gap=0
+[AIMIC] discarded
+[AIMIC] capture
+[AIMIC] ms=30 pages=0 kept=0 gap=0
+[AIMIC] discarded
+[AIMIC] capture
+[AIMIC] ms=8032 pages=1502 kept=1500 gap=0
+[AIMIC] sending
+voice 768000
+PASS clip 1 (768000 bytes)
+[AIMIC] AI reply
+PASS returned answer acknowledged by camera code
+[AIMIC] speaking
+[AIMIC] speaking
+[AIMIC] speaking
+PASS: 3 return speech chunks, PCM resampling, SFX slot restoration
+PASS: question 1, HUD rows 5, ACK, reply id and UTF-8
+[AIMIC] capture
+[AIMIC] ms=12000 pages=2250 kept=2248 gap=0
+[AIMIC] sending
+voice 1150976
+PASS clip 2 (1150976 bytes)
+[AIMIC] AI error
+PASS: question 2, HUD rows 1, ACK, reply id and UTF-8
+[AIMIC] capture
+PASS returned error acknowledged by camera code
+[AIMIC] disconnected
+[AIMIC] disconnected
+PASS: LVF, REC, cancel, DMA gap/overrun, memory pressure, ring wraps, timeout, disconnect and ACK
+voice 65536
+PASS incomplete third frame kept second file intact
