@@ -8,7 +8,7 @@
 
 *A voice assistant for the original Panasonic LUMIX S5 (DC-S5). Hold LVF to ask a question and read the reply in the viewfinder.*
 
-[快速体验](#快速体验)　·　[开发路线](ROADMAP.md)　·　[技术研究](AIDIAG/research/camera_telemetry_and_vision.md)　·　[参与项目](#参与项目)
+[快速体验](#快速体验)　·　[0.6 开发进度](AIDIAG/Voice/开发进度.md)　·　[研究成果](AIDIAG/research/噜咪研究成果.md)　·　[开发路线](ROADMAP.md)　·　[技术研究](AIDIAG/research/camera_telemetry_and_vision.md)　·　[参与项目](#参与项目)
 
 <a href="assets/lumi/concept-01.png"><img src="assets/lumi/concept-01.png" width="37%" alt="噜咪角色设定，镜头脸、红色快门和三种表情"></a> <a href="assets/lumi/viewfinder.gif"><img src="assets/lumi/viewfinder.gif" width="60%" alt="取景器动画演示，噜咪聆听、思考、挥手，再用聊天气泡回答"></a>
 
@@ -26,22 +26,24 @@
 
 ### 你能用到什么
 
-| | [S5 Voice 0.4](AIDIAG/Voice/dist/) · 已归档 | S5 Copilot · 当前源码 |
+| | [S5 Voice 0.4](AIDIAG/Voice/dist/) · 已归档 | 噜咪 0.6.0 · 当前源码 |
 | --- | --- | --- |
-| 语音交互 | LVF 按住说话、文字回答、可选朗读 | 保留原有按键和语音流程 |
-| 相机数据 | 只发送本轮语音 | CTX1 快照，含 40 项字段与 12 × 12 分区亮度 |
+| 语音交互 | LVF 按住说话、文字回答、可选朗读 | 短按 LVF 测光，长按提问，回答时短按收起或停播 |
+| 相机数据 | 只发送本轮语音 | 语音快照、按键测光、可关闭的空闲采样，手机保留最近 24 帧 |
 | 取景器 | 文字提示面板 | 噜咪侧耳聆听、思考、挥手，回答显示在气泡里 |
-| 验证范围 | 已部署，网络分流和朗读体验待复测 | 协议回环已通过，参数含义、分区方向和 HUD 显示待真机核对 |
+| 验证范围 | 已部署，网络分流和朗读体验待复测 | 横拍方向已用真机标定，安卓回放及模拟联测通过。0.6 机身联测待完成 |
 
-**现在不会持续上传画面。** 分区亮度只能描述明暗，不能辨认人物、构图或颜色。按需识图、状态回放和主动提醒在[路线图](ROADMAP.md)里。
+**横拍亮区定位已验证。** 手机可在本地显示 12 × 12 热力图。空闲取景时，默认约每 32 秒向手机发送一份参数和亮度摘要，在设置中可以关闭自动诊断。采样无需启动麦克风或调用云端。仅凭这些数值无法识别主体、颜色或是否过曝。
+
+[![DC-S5 横拍分区标定，左上、右上、右下、左下、中央和全黑](AIDIAG/research/dc-s5-landscape.png)](AIDIAG/research/噜咪研究成果.md)
 
 ## 快速体验
 
 > [!IMPORTANT]
 > 这是独立开发的实验项目，适用范围仅限已验证的一代 DC-S5（MC801、V2.90 系列、S5 助手 3.5.0 NET 环境）。请先核对底座与版本。不要混刷其他项目的固件或跨 ABI 加载插件。
 
-1. **选版本**　只想体验语音，使用 [0.4 配套文件](AIDIAG/Voice/dist/) 和 [测试步骤](AIDIAG/Voice/0.4测试.md)。想看噜咪，请按[开发环境指南](开发环境.md)从同一版本源码构建插件和安卓开发包。0.4 的下载文件不含噜咪，新版手机端请搭配新版插件。
-2. **先离线试通**　在可信的相机独立热点上开启「AI 语音」，安卓端选择「免密钥测试连接」，核对两端配对码并在机身确认。具体见[配对说明](AIDIAG/Voice/DeepSeek-0.2.md)。
+1. **选版本**　按[开发环境指南](开发环境.md)从相同源码构建 AIMIC 和安卓 `-Field` 包。先看[噜咪 0.6 使用指南](AIDIAG/Voice/噜咪0.6.md)。[0.4 配套文件](AIDIAG/Voice/dist/) 仅用于历史版本。
+2. **本地测光**　在可信的相机独立热点上开启「AI 语音」，手机关闭云端问答后点「连接相机」，核对配对码并在机身确认。回到横拍取景，短按 LVF，在手机查看测光。
 3. **开口提问**　回到取景画面，长按 LVF 约 0.45 秒，看到聆听提示后说话，最长约 12 秒。松开发送，短按 LVF 收起回答或停止朗读。正式问答需要在手机端配置 DeepSeek 并确保能访问互联网。
 
 **数据和费用**　免密钥测试不调用云端。开启问答后，录音送往 DeepSeek 转写，转写文本和可用的机身参数用于生成回答。可选系统离线朗读或另计费的云端朗读。机身和手机之间使用明文 TCP，配对码仅供人工核对。详见[资源与费用预算](AIDIAG/research/copilot_budgets.md)。
@@ -72,7 +74,7 @@
 
 1. 读 [开发环境与从零构建](开发环境.md)，按工作内容装依赖。手机现有 0.4 不用卸载，开发版可并排安装。日常编译语音插件不需要原厂固件。
 2. 读 [交接记录](AIDIAG/交接.md) 顶部的当前进度。只带手机和 SD 卡可以继续编码、构建、回放已有测试与模拟通信。机身麦克风、热点分流、扬声器和 LVF 需要相机实测。
-3. 有相机时按 [0.4 测试步骤](AIDIAG/Voice/0.4测试.md) 操作。优先确认其他应用能否使用移动网络、锁屏是否断线、长回答是否还卡顿。
+3. 有相机时按 [0.6 使用指南](AIDIAG/Voice/噜咪0.6.md) 操作。优先确认其他应用能否使用移动网络、锁屏是否断线、长回答是否还卡顿。
 
 | 工作内容 | 入口 |
 | --- | --- |
@@ -81,7 +83,7 @@
 | 传输、问答、语音分段 | [Receiver](AIDIAG/Voice/android/src/Receiver.java) · [DeepSeek](AIDIAG/Voice/android/src/DeepSeek.java) · [SpeechAudio](AIDIAG/Voice/android/src/SpeechAudio.java) |
 | 研究依据 | [早期可行性](S5-AI-feasibility.md) · [音频采集分析](AIDIAG/research/audio_capture_analysis.md) · [相机参数/识图/RAW/探针](AIDIAG/research/camera_telemetry_and_vision.md) · [外部参考项目审查](AIDIAG/research/external_reference_lumix-s5-all-in-one.md) · [来源与证据](AIDIAG/research/evidence.json) · [六轮实测](AIDIAG/real/) |
 | 操作与故障复盘 | [配对、免密钥测试与问答](AIDIAG/Voice/DeepSeek-0.2.md) · [连续录音与后台连接](AIDIAG/Voice/0.3测试.md) · [0.4 分流与朗读](AIDIAG/Voice/0.4测试.md) |
-| 已部署文件 | [AIMIC.S5P](AIDIAG/Voice/dist/AIMIC.S5P) · [S5Voice.apk](AIDIAG/Voice/dist/S5Voice.apk) · [SHA-256 记录](AIDIAG/Voice/dist/card.json) |
+| 0.4 历史安装件 | [AIMIC.S5P](AIDIAG/Voice/dist/AIMIC.S5P) · [S5Voice.apk](AIDIAG/Voice/dist/S5Voice.apk) · [SHA-256 记录](AIDIAG/Voice/dist/card.json) |
 | 历史快照 | [0.1](AIDIAG/Voice/backup-0.1/) · [0.2](AIDIAG/Voice/backup-0.2/) · [0.3](AIDIAG/Voice/backup-0.3/) |
 
 </details>
