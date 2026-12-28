@@ -33,6 +33,19 @@ public final class LinkService extends Service {
     PowerManager.WakeLock cpu;
     WifiManager.WifiLock radio;
     CameraWifi camera;
+    volatile FieldLog diagnostic;
+    boolean calibrating;
+    final java.util.ArrayList<Meter> readings=new java.util.ArrayList<>();
+    int readingCount;
+    void reading(int g,org.json.JSONObject data,String source){
+        Meter value=new Meter(data,source);
+        main.post(()->{
+            if(g!=generation)return;
+            readings.add(0,value);readingCount++;
+            if(readings.size()>24)readings.remove(24);
+            changed();
+        });
+    }
     public void onCreate(){
         super.onCreate();
         last=new File(getFilesDir(),"last.wav");
@@ -56,7 +69,7 @@ public final class LinkService extends Service {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),flags);
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,LinkService.class).setAction(STOP),flags);
         Notification.Builder n=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
-        return n.setSmallIcon(android.R.drawable.ic_menu_camera).setContentTitle("S5 语音 · 相机连接")
+        return n.setSmallIcon(getApplicationInfo().icon!=0?getResources().getIdentifier("ic_notify","drawable",getPackageName()):android.R.drawable.ic_menu_camera).setContentTitle("噜咪 · DC-S5")
             .setContentText("后台连接中，点此返回应用").setContentIntent(open)
             .setOngoing(true).setOnlyAlertOnce(true).setShowWhen(false)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel,"断开",stop).build();
@@ -74,7 +87,10 @@ public final class LinkService extends Service {
             WifiManager manager=(WifiManager)getApplicationContext().getSystemService(WIFI_SERVICE);
             radio=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"S5Voice:wifi");
             radio.acquire();
-            startLink(intent.getBooleanExtra("test",false));
+            boolean test=intent.getBooleanExtra("test",false);
+            calibrating=test&&intent.getBooleanExtra("field",false);
+            diagnostic=calibrating||intent.getBooleanExtra("log",false)?new FieldLog(this):null;
+            startLink(test);
         }catch(RuntimeException e){
             android.util.Log.w("S5Link","start "+e.getClass().getSimpleName());
             end("后台服务启动失败");
@@ -83,6 +99,8 @@ public final class LinkService extends Service {
     }
     synchronized void end(String reason){
         ++generation;online=false;Socket s=socket;socket=null;
+        FieldLog closing=diagnostic;diagnostic=null;calibrating=false;
+        if(closing!=null)closing.event("stop");
         if(ai!=null){ai.stop();ai=null;}
         if(s!=null)try{s.close();}catch(IOException ignored){}
         if(camera!=null){camera.close();camera=null;}
@@ -101,23 +119,57 @@ public final class LinkService extends Service {
         final int g=++generation;online=true;
         boolean enabled=prefs.contains("key")&&prefs.getBoolean("enabled",false);
         ai=!test&&enabled?new DeepSeek(this,g,prefs):null;
-        final Receiver.Assistant session=test?localDemo(g):ai;
+        final Receiver.Assistant session=test?localDemo(g):enabled?ai:localMeter(g);
+        readings.clear();readingCount=0;
         question=answer=pin="";
         assistant=test?"仅本地测试，离线合成不可用时回传刚录的前 2 秒。":"";
         final String code=String.format(Locale.US,"%06d",new SecureRandom().nextInt(1000000));
         final CameraWifi ap=new CameraWifi(this);
         camera=ap;
         final boolean direct=ap.prefs.getBoolean("direct",false);
+        final boolean field=calibrating;
+        final FieldLog diag=diagnostic;
         status=direct?"请在系统弹窗中连接相机…":"正在连接…";changed();
         new Thread(()->{
             try(Socket s=new Socket()){
+                if(diag!=null)diag.event("start","build","lumi-0.6.0","direct",direct,"field",field,"cloud",session instanceof DeepSeek);
                 Network w=direct?ap.open():wifi();
                 synchronized(this){if(g!=generation)return;socket=s;}
                 w.bindSocket(s);
                 s.connect(new InetSocketAddress("192.168.54.1",53515),5000);
                 if(g!=generation)return;
                 Receiver.receive(s,getFilesDir(),code,new Receiver.Events(){
-                    public void event(String name,int size){main.post(()->{
+                    public void sample(String raw)throws IOException{
+                        if(!field||diag==null||g!=generation)throw new InterruptedIOException();
+                        diag.sample(raw);
+                        try{reading(g,FieldLog.clean(raw),"引导");}catch(Exception ignored){}
+                        main.post(()->{if(g==generation){status="样本已保存 · "+diag.count;changed();}});
+                    }
+                    public void meter(String json,boolean automatic)throws IOException{
+                        if(g!=generation)throw new InterruptedIOException();
+                        try{
+                            org.json.JSONObject o=FieldLog.clean(json);
+                            if(!o.has("seq")||!o.has("probe")||!o.has("av"))throw new org.json.JSONException("incomplete");
+                            if(diag!=null)diag.event(automatic?"auto":"manual","ctx",o);
+                            reading(g,o,automatic?"自动":"短按");
+                        }catch(org.json.JSONException e){
+                            if(diag!=null)diag.event("invalid_sample");
+                            if(!automatic)throw new IOException("测光数据无效");
+                        }
+                    }
+                    public void snapshot(String json,int id,int bytes){
+                        if(g!=generation)return;
+                        if(diag!=null)diag.clip(json,id,bytes);
+                        if(!json.isEmpty())try{reading(g,FieldLog.clean(json),"语音");}catch(Exception ignored){}
+                    }
+                    public void event(String name,int size){
+                        if(g!=generation)return;
+                        if(diag!=null){
+                            if(name.equals("ping")||name.equals("ready"))diag.network(name);
+                            else diag.event("voice".equals(name)?"transfer":name,"bytes",size);
+                        }
+                        if(name.equals("ping")||name.equals("reply")||name.equals("speech")||name.equals("complete"))return;
+                        main.post(()->{
                         if(g!=generation)return;
                         pin=name.equals("check")?code:"";
                         status=name.equals("check")?"核对配对码":name.equals("ready")?"已连接":"正在接收…";
@@ -127,13 +179,14 @@ public final class LinkService extends Service {
                         if(g!=generation)return;
                         status="已收到录音";clips++;changed();
                     });}
-                },session);
+                },session,field,!test,!test&&diag!=null);
             }catch(Exception e){
+                if(diag!=null&&g==generation)diag.event("disconnect","cause",e.getClass().getSimpleName());
                 String msg=e instanceof CameraWifi.Problem?e.getMessage():e instanceof SocketTimeoutException?"连接超时":e instanceof EOFException?"相机已断开":
                     e.getMessage()!=null&&e.getMessage().startsWith("请连接")?"请先连接相机热点":"连接中断或不可用";
                 main.post(()->{if(g==generation){
                     android.util.Log.i("S5Link","closed "+e.getClass().getSimpleName());
-                    end(msg);
+                    end(diag!=null&&diag.failed?"日志写入失败，请检查存储":msg);
                 }});
             }
         },"S5Receiver").start();
@@ -149,10 +202,32 @@ public final class LinkService extends Service {
         }
         throw new IOException("请连接相机独立热点，保留无互联网连接");
     }
+    Receiver.Assistant localMeter(int gen){
+        return new Receiver.Assistant(){
+            public Receiver.Reply ask(File f,String context){
+                String s="收到录音，缺少测光数据。请在拍摄取景时再试。";
+                try{
+                    Meter m=new Meter(FieldLog.clean(context),"语音");
+                    if(m.valid)s=m.compact()+"。"+m.advice;
+                }catch(Exception ignored){}
+                update(gen,"本地测光 · 未转写语音","",s);
+                return new Receiver.Reply(false,s);
+            }
+            public void delivered(Receiver.Reply r){update(gen,"测光建议已传回相机",null,null);}
+            public byte[] speech(String text)throws IOException{
+                try{return offlineSpeech(gen,text);}
+                catch(Exception ex){
+                    if(gen!=generation)throw new InterruptedIOException();
+                    update(gen,"离线朗读不可用，已保留文字",null,null);return new byte[0];
+                }
+            }
+        };
+    }
     Receiver.Assistant localDemo(int gen){
         return new Receiver.Assistant(){
             public Receiver.Reply ask(File f,String context){
                 String s=context==null||context.isEmpty()?"本地测试，语音已收到。":"本地测试，语音和相机数据已收到。";
+                if(calibrating&&!context.isEmpty())s="我是噜咪，已经收到录音和机身参数。请听这句话中间有没有停顿，再短按取景器键收起回答。";
                 update(gen,"仅本地测试","",s);
                 return new Receiver.Reply(false,s);
             }

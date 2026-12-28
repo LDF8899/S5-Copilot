@@ -12,7 +12,7 @@
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-  <application android:allowBackup="false" android:label="S5 语音" android:theme="@android:style/Theme.Material.NoActionBar">
+  <application android:icon="@mipmap/ic_lumi" android:roundIcon="@mipmap/ic_lumi" android:allowBackup="false" android:label="S5 语音" android:theme="@android:style/Theme.Material.NoActionBar">
     <service android:name=".LinkService" android:exported="false" android:stopWithTask="false"/>
     <activity android:name=".Main" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

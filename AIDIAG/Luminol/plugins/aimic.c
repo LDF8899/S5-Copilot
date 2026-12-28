@@ -130,6 +130,10 @@ static volatile unsigned first_page, irq_seen, streak, preview[3], bad_at, bad_o
 static uint8_t *ring, *voice;
 static volatile int held, trigger, aborting;
 static int owned, fault, closing, enabled, acked, listen_failed, want_ctx;
+static int field, sample_only, lumi_mode, monitor;
+static uint32_t last_meter, auto_seq;
+static volatile int tap_armed, tap_pending;
+static uint32_t field_start, samples;
 static uint32_t seen, last_page_ms;
 static uint32_t started, since, progress, consumed, packets, sent, token, last_ping;
 static uint8_t rx[10], header[12];
@@ -259,6 +263,7 @@ static void disconnect(void) {
     int old=peer;
     ai=overlay=body_n=expected=line_count=0;
     peer=-1; held=trigger=aborting=closing=ping=acked=want_ctx=0;
+    field=sample_only=lumi_mode=monitor=tap_armed=tap_pending=0;
     ctx_total=ctx_sent=0;
     phase_set(NONE);
     if (old>=0) net->tcp_close(old);
@@ -351,8 +356,8 @@ static void put_lens_name(Text *t) {
 }
 /* Append one CTX1 frame: tag[4] + LE32 payload length + compact JSON.
  * The 144-zone array is the camera's live 12x12 luminance evaluation; its
- * orientation is not calibrated yet and the phone prompt says so. */
-static void build_context(void) {
+ * row-major landscape orientation was verified on a DC-S5. */
+static void build_frame(int automatic) {
     uint8_t *body=ctx_frame+8;
     Text t={(char *)body,(uint32_t)(sizeof(ctx_frame)-8u)};
 #ifndef S5_HOST_TEST
@@ -444,6 +449,25 @@ static void build_context(void) {
     put(&t,",\"ev\":0");
 #endif
     put(&t,",\"lensn\":\"");put_lens_name(&t);put(&t,"\"");
+    if(sample_only || automatic) {
+        /* Paired local metering only: documented, fixed-width fields, no memory
+         * scanning, no additional function calls or pointer chasing. */
+        static const uint32_t fields[]={
+            0x08CC1820u,0x08CC1828u,0x08CC182Au,0x08CC182Eu,
+            0x08CC2038u,0x08CC5534u,0x08B26258u,0x08B443E2u,
+            0x090C9412u,0x090C9414u,0x08CA9684u,0x090C9424u,
+            0x08CC1830u,0x090C945Au,0x090C945Cu,0x090C945Eu
+        };
+        put(&t,",\"probe\":\"");
+        for(unsigned i=0;i<sizeof(fields)/sizeof(fields[0]);i++)
+            hex16(&t,hw_rd16(fields[i]));
+        hex16(&t,hw_rd8(0x090C9460u));
+        hex16(&t,hw_rd16(VA_AF_BOX_X));hex16(&t,hw_rd16(VA_AF_BOX_Y));
+        hex16(&t,hw_rd16(VA_AF_BOX_W));hex16(&t,hw_rd16(VA_AF_BOX_H));
+        hex16(&t,af_fw);hex16(&t,af_fh);
+        put(&t,"\"");put(&t,",\"tick\":");num(&t,sys->tick_ms());
+        put(&t,",\"seq\":");num(&t,automatic?auto_seq+1u:samples+1u);
+    }
     put(&t,",\"z\":\"");
     if(z) for(unsigned i=0;i<144u;i++) {
         uint32_t v=z[i];
@@ -451,10 +475,14 @@ static void build_context(void) {
         hex16(&t,v);
     }
     put(&t,"\"}");
+    if(t.left<=1u){ctx_total=ctx_sent=0;return;}
+    if(automatic){ctx_frame[0]='D';ctx_frame[1]='I';ctx_frame[2]='A';}
+    else if(sample_only){ctx_frame[0]='S';ctx_frame[1]='M';ctx_frame[2]='P';}
     le32(ctx_frame+4,(uint32_t)((char *)t.p-(char *)body));
     ctx_total=(unsigned)((char *)t.p-(char *)ctx_frame);
     ctx_sent=0;
 }
+static void build_context(void){build_frame(0);}
 static void finish_talk(int cancel) {
     int pressed=held;
     held=trigger=0;
@@ -481,6 +509,8 @@ static int lvf(void *ctx,const S5KeyEvent *ev) {
     (void)ctx;
     if (ev->ev_flags&S5_KEY_EV_RELEASE) {
         int was=held;
+        if(field && tap_armed && was && !trigger && phase==READY)tap_pending=1;
+        tap_armed=0;
         held=0;
         return was?S5_KEY_CONSUME:S5_KEY_PASS;
     }
@@ -489,10 +519,11 @@ static int lvf(void *ctx,const S5KeyEvent *ev) {
     if(phase>=SPEECH_RX && (ev->ev_flags&S5_KEY_EV_PRESS))stop_voice=1;
     if (phase==READY && !closing && !rec_flag()) {
         if (ev->ev_flags&S5_KEY_EV_PRESS) {
+            tap_armed=field && !overlay;
             held=1;
             if(overlay) {overlay=0;ui->set_hud_visible(hud,0);}
         }
-        if (held && (ev->ev_flags&S5_KEY_EV_LONG_PRESS)) trigger=1;
+        if (held && (ev->ev_flags&S5_KEY_EV_LONG_PRESS)) {tap_armed=0;trigger=1;}
     }
     return S5_KEY_CONSUME;
 }
@@ -572,9 +603,12 @@ static void phone_event(void *ctx,int32_t cid,uint32_t ev,const uint8_t *p,uint3
         rx[rxn++]=*p++;
         if (phase==HELLO) {
             if (rxn<10) continue;
-            ai=match4(rx,"S5Q2")||match4(rx,"S5Q3");
+            monitor=match4(rx,"S5L3");
+            lumi_mode=monitor||match4(rx,"S5M3");
+            field=lumi_mode||match4(rx,"S5T3");
+            ai=field||match4(rx,"S5Q2")||match4(rx,"S5Q3");
             if (!ai && !match4(rx,"S5AI") && !match4(rx,"S5A3")) {closing=1;return;}
-            want_ctx=match4(rx,"S5Q3")||match4(rx,"S5A3");
+            want_ctx=field||match4(rx,"S5Q3")||match4(rx,"S5A3");
             for(unsigned j=0;j<6;j++) {
                 if(rx[j+4]<'0'||rx[j+4]>'9') {closing=1;return;}
                 code[j]=(char)rx[j+4];
@@ -589,7 +623,7 @@ static void phone_event(void *ctx,int32_t cid,uint32_t ev,const uint8_t *p,uint3
             rxn=body_n=0;
         } else if(rxn==4u) {
             if (ping && match4(rx,"PONG")) {ping=0;rxn=0;}
-            else if (ai && phase==ACK && match4(rx,"ASK2") && !ping) {
+            else if (ai && !sample_only && phase==ACK && match4(rx,"ASK2") && !ping) {
                 rxn=expected=body_n=0;phase_set(WAIT_AI);
             }
             else if (phase==ACK && match4(rx,"OKAY")) {
@@ -635,20 +669,43 @@ static void tick(void *ctx,uint32_t now) {
         disconnect();emit("[AIMIC] disconnected\n");show("连接已断开");return;
     }
     if (phase==APPROVE && tx(ai?"RDY2":"RDY1",4)) {
-        phase_set(READY);last_ping=now;show("已连接，长按 LVF 说话");emit("[AIMIC] ready\n");
+        field_start=now;samples=auto_seq=0;last_meter=now-32000u;
+        phase_set(READY);last_ping=now;
+        show(lumi_mode?"噜咪 · 短按测光，长按说话":field?"短按 LVF 采样，长按说话":"已连接，长按 LVF 说话");
+        emit(lumi_mode?(monitor?"[AIMIC] LUMI auto ready\n":"[AIMIC] LUMI manual ready\n"):field?"[AIMIC] LUMI field ready\n":"[AIMIC] ready\n");
     }
     if (phase==READY) {
         if(overlay && (now-answer_at>=22000u || rec_flag())) {
             overlay=0;ui->set_hud_visible(hud,0);
         }
+        if(tap_pending && !held && !trigger){
+            tap_pending=0;
+            if(!field || !live() || owned || hw_flag() || cb_slot() || fault)return;
+            if(!lumi_mode && (samples>=96u || now-field_start>=1200000u)){show("采样结束，请重新连接");return;}
+            sample_only=1;build_context();
+            if(!ctx_total){sample_only=0;show("采样数据过长");return;}
+            phase_set(SEND);progress=now;return;
+        }
         if (trigger) {
+            tap_pending=0;
             trigger=aborting=0;
             if (held && !begin()) {
                 halt();data_free();held=0;
                 show("音频忙或内存不足");emit("[AIMIC] start failed\n");
             }
-        } else if (!ping && now-last_ping>4000u && tx("PING",4)) {
-            ping=1;last_ping=now;
+        } else if (!ping && now-last_ping>4000u) {
+            /* Best effort at an idle heartbeat only. No mic, SD I/O, HUD or ACK.
+             * Never put an unsolicited frame between CTX1 and its audio. */
+            if(monitor && now-last_meter>=32000u && !held && !tap_pending && !overlay &&
+               !owned && !borrowed && !fault && live() && !hw_flag() && !cb_slot() &&
+               !(rec_state_word()&0xffffu)) {
+                last_meter=now;
+                build_frame(1);
+                if(ctx_total && tx(ctx_frame,ctx_total))++auto_seq;
+                ctx_total=ctx_sent=0;
+                if(closing)return;
+            }
+            if(tx("PING",4)){ping=1;last_ping=now;}
         }
     } else if (phase==TALK) {
         uint32_t elapsed=now-started;
@@ -669,6 +726,7 @@ static void tick(void *ctx,uint32_t now) {
             }
             if(ctx_sent<ctx_total) return;
         }
+        if(sample_only){phase_set(ACK);return;}
         if (!sent) {
             if (!tx(header,12u)) return;
             sent=12;progress=now;
@@ -721,6 +779,11 @@ static void tick(void *ctx,uint32_t now) {
         }
     } else if (phase==ACK && acked) {
         acked=0;data_free();phase_set(READY);last_ping=now;
+        if(sample_only){
+            sample_only=0;ctx_total=ctx_sent=0;++samples;last_meter=now;
+            char msg[48];Text t={msg,sizeof msg};put(&t,lumi_mode?"测光已送达手机 ":"已采样 ");num(&t,samples);
+            show(msg);emit("[AIMIC] sample ACK\n");return;
+        }
         ui->set_hud_visible(hud,0);show("手机已收到录音");emit("[AIMIC] ACK\n");
     }
 }

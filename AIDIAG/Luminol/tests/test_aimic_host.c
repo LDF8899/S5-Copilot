@@ -138,7 +138,7 @@ int main(void){
   VA_ACT_AE,VA_SL_AE,VA_ISO_BASE,VA_USER_ISO,VA_PHOTO_STYLE,VA_FOCUS_DIST,
   VA_LENS_MOUNTED,VA_ZONE_PTR,VA_OSD_SCREEN_ID,VA_LIVE_FPS,VA_VIDEO_FLAG,
   VA_EXP_PROG,VA_METER_MODE,VA_SHOOT_SETTINGS,VA_LENS_TABLE,VA_AF_BOX_BASE,
-  VA_AF_STATUS,0x0B440000u,0x0B450000u};
+  VA_AF_STATUS,0x0B440000u,0x0B450000u,0x08CC2038u,0x08CC5534u,0x08CA9684u};
  for(unsigned i=0;i<sizeof(map)/sizeof(map[0]);i++){
   void *p=(void*)(map[i]&~(uintptr_t)4095);
   void *r=mmap(p,4096,PROT_READ|PROT_WRITE,MAP_FIXED_NOREPLACE|MAP_ANONYMOUS|MAP_PRIVATE,-1,0);
@@ -213,6 +213,27 @@ int main(void){
  confirm(NULL);step(30);assert(phase==READY);
  step(4100);receive_n(4);assert(!ping);
  press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(500);assert(!owned);
+ if(field){
+  assert(auto_seq==(monitor?1u:0u) && !allocs);
+  assert(phase==SEND && sample_only && !allocs && ctx_total<sizeof(ctx_frame));
+  assert(match4(ctx_frame,"SMP1") && strstr((char *)ctx_frame+8,"\"probe\":"));
+  step(30);assert(phase==ACK);receive_n(4);step(30);
+  assert(phase==READY && !sample_only && !owned && samples==1);
+  W(VA_REC_FLAG)=1;press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(30);
+  assert(phase==READY && samples==1);W(VA_REC_FLAG)=0;
+  if(lumi_mode){
+   last_meter=clockms-33000u;
+   W(VA_REC_FLAG)=1;step(4200);receive_n(4);W(VA_REC_FLAG)=0;
+   assert(auto_seq==(monitor?1u:0u));
+   step(4200);receive_n(4);
+   assert(auto_seq==(monitor?2u:0u) && !allocs && !owned && !ctx_total);
+   fprintf(stderr,"PASS: idle metering, recording guard and opt-out\n");
+  }else{
+  field_start=clockms-1200000u;press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(30);
+  assert(phase==READY && samples==1);field_start=clockms;
+  }
+  fprintf(stderr,"PASS: one-shot snapshot ACK, no mic allocation, recording and session timeout guards\n");
+ }
  failed=1;start_hold();assert(!owned && !allocs);failed=0;
  W(VA_REC_FLAG)=1;start_hold();assert(!owned);W(VA_REC_FLAG)=0;
  start_hold();feed(0);feed(1);feed(2);feed(4);step(30);assert(irq_bad&&!owned&&!allocs&&phase==READY);

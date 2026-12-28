@@ -87,6 +87,8 @@ final class DeepSeek implements Receiver.Assistant {
     }
     byte[] post(Network n,String k,String path,String mime,byte[] data,String stage,int attempt)throws Exception {
         if(!current()||Thread.interrupted()||taskId!=attempt)throw new InterruptedIOException();
+        FieldLog log=app.diagnostic;
+        long start=android.os.SystemClock.elapsedRealtime();
         HttpsURLConnection c=(HttpsURLConnection)n.openConnection(new URL("https://api.deepseek.com"+path));
         pending=c;
         try{
@@ -101,6 +103,7 @@ final class DeepSeek implements Receiver.Assistant {
                 out.write(data);
             }
             int rc=c.getResponseCode();
+            if(log!=null)log.event("http","stage",stage,"code",rc,"header_ms",android.os.SystemClock.elapsedRealtime()-start);
             if(rc!=200)throw new Problem(error(rc,stage));
             if(path.endsWith("/tts") && (c.getContentType()==null ||
               !(c.getContentType().startsWith("audio/")||c.getContentType().startsWith("application/octet-stream"))))
@@ -155,40 +158,6 @@ final class DeepSeek implements Receiver.Assistant {
         for(int s:ISO_STEPS){double d=Math.abs(Math.log(s/iso));if(d<bd){bd=d;best=s;}}
         return bd<0.09?("ISO "+best):(String.format(Locale.US,"ISO %.0f",iso));
     }
-    static String progText(int p){
-        switch(p){
-            case 0x10:return "A(光圈优先)"; case 0x11:return "S(快门优先)";
-            case 0x12:return "M(手动)"; default:return "P/iA(自动)";
-        }
-    }
-    static String meteringText(int m){
-        switch(m){
-            case 0:return "点测光"; case 1:return "中央加权测光";
-            case 2:return "多重测光"; case 3:return "高光加权测光";
-            default:return "其他("+m+")";
-        }
-    }
-    static String focusModeText(int m,int flag){
-        int v=m==4?(flag!=0?6:1):m==5?(flag!=0?7:5):m==6?8:2;
-        switch(v){
-            case 1:return "AF自动"; case 2:return "MF(手动)";
-            case 5:return "AF连续"; case 6:return "AF-S(单次)";
-            case 7:return "AF-C(连续)"; case 8:return "AF-F(视频连续)";
-            default:return "AF("+v+")";
-        }
-    }
-    static String afAreaText(int a){
-        switch(a){
-            case 0:return "人物/动物识别"; case 1:return "追踪";
-            case 2:return "225区"; case 3:return "区域";
-            case 4:return "单区"; case 5:return "精确点";
-            default:return "其他("+a+")";
-        }
-    }
-    static String wbText(int wm,int ws){
-        String base=wm==12?"AWB(自动)":wm==13?"手动/自定义":("模式"+wm);
-        return ws!=0?base+"(子模式"+ws+")":base;
-    }
     static String shutterCodeText(long raw){
         if(raw==0)return "?";
         long mag=raw&0x3FFFFFFFL;
@@ -202,123 +171,16 @@ final class DeepSeek implements Receiver.Assistant {
         return String.format(Locale.US,"%+.2fEV",ev);
     }
     static String describe(String raw){
-        try{
-            JSONObject o=new JSONObject(raw);
-            int st=o.optInt("st",-1),vid=o.optInt("vid",0),rec=o.optInt("rec",0);
-            int uiso=o.optInt("uiso",0),lens=o.optInt("lens",0),fps=o.optInt("fps",0);
-            long foc=o.optLong("foc",0);
-            int scr=o.optInt("scr",0),out6=o.optInt("out6",0),ib=o.optInt("ib",0);
-            int av=o.optInt("av",0),tv=o.optInt("tv",0),sv=o.optInt("sv",0);
-            int sav=o.optInt("sav",0),stv=o.optInt("stv",0),ssv=o.optInt("ssv",0);
-            int prog=o.optInt("prog",-1),meter=o.optInt("mm",-1);
-            int fm=o.optInt("fm",-1),fmf=o.optInt("fmf",0),af=o.optInt("af",-1);
-            int afx=o.optInt("afx",0),afy=o.optInt("afy",0),afw=o.optInt("afw",0),afh=o.optInt("afh",0),afst=o.optInt("afst",0);
-            int wm=o.optInt("wm",-1),ws=o.optInt("ws",0);
-            int wba=o.optInt("wba",0),wbg=o.optInt("wbg",0);
-            int focal=o.optInt("focal",0),fmin=o.optInt("fmin",0),fmax=o.optInt("fmax",0);
-            int maxap=o.optInt("maxap",0),isox=o.optInt("isox",0);long tvx=o.optLong("tvx",0);
-            int aedev=o.optInt("aedev",0),ev=o.optInt("ev",0);
-            String lensn=o.optString("lensn","");
-            StringBuilder b=new StringBuilder("相机实时数据（提问时读取）：\n");
-            b.append("- 模式：").append((vid&4)!=0?"视频/创意视频":"拍照")
-             .append("；录像=").append(rec==1?"是":"否")
-             .append("；取景=").append(scr==0x1001?"LiveView":("0x"+Integer.toHexString(scr)))
-             .append("；帧率=").append(fps)
-             .append("；照片格调=").append(styleName(st))
-             .append("；ISO设置=").append(uiso==0?"自动":"手动");
-            if(prog>=0)b.append("；程序模式=").append(progText(prog)).append("(raw ").append(prog).append(")");
-            if(o.has("ev"))b.append("；曝光补偿计算值=").append(signedEv(ev)).append("(Q8=").append(ev).append(")");
-            if(meter>=0)b.append("；测光=").append(meteringText(meter));
-            b.append("\n");
-            if(focal>0||focal==0&&fmax>0||!lensn.isEmpty()){
-                b.append("- 镜头：");
-                if(lensn.isEmpty())b.append(lens!=0?"已安装":"未检测");
-                else b.append(lensn);
-                if(focal>0){
-                    b.append("；焦距=").append(focal).append("mm");
-                    if(fmax>0)b.append("（变焦范围").append(fmin>0?fmin:"?").append("-").append(fmax).append("mm）");
-                }
-                if(maxap>0)b.append("；最大光圈=").append(apertureText(maxap)).append("(Av=").append(maxap).append(")");
-                b.append("\n");
-            }
-            if(fm>=0||af>=0||lens!=0&&foc>=50){
-                b.append("- 对焦：");
-                if(fm>=0)b.append(focusModeText(fm,fmf)).append("(raw ").append(fm).append("/flag ").append(fmf).append(")");
-                if(af>=0){if(fm>=0)b.append("；");b.append("对焦区域=").append(afAreaText(af)).append("(raw ").append(af).append(")");}
-                if(afw>0||afh>0){
-                    if(fm>=0||af>=0)b.append("；");
-                    int xp=Math.round(afx*100f/256f),yp=Math.round(afy*100f/256f);
-                    int wp=Math.round(afw*100f/256f),hp=Math.round(afh*100f/256f);
-                    b.append("对焦框=").append(xp).append(",").append(yp).append("%_")
-                     .append(wp).append("x").append(hp).append("%(中心")
-                     .append(Math.round((afx+afw/2f)*100f/256f)).append(",")
-                     .append(Math.round((afy+afh/2f)*100f/256f)).append("%)");
-                }
-                if(afst!=0){
-                    if(fm>=0||af>=0||afw>0||afh>0)b.append("；");
-                    b.append("AF状态=0x").append(Integer.toHexString(afst));
-                    if((afst&0x80)!=0)b.append("[AF完成]");
-                    if((afst&0x02)!=0)b.append("[合焦]");
-                }
-                if(lens!=0&&foc>=50){
-                    if(fm>=0||af>=0)b.append("；");
-                    b.append("距离=");
-                    if(foc>=100000L||foc==0x7FFFFFFFL)b.append("远/无穷远");
-                    else b.append(String.format(Locale.US,"%.2fm",foc/1000.0));
-                }
-                b.append("\n");
-            }
-            if(wm>=0){
-                b.append("- 白平衡：").append(wbText(wm,ws));
-                if(wba!=0||wbg!=0)b.append("；偏移 A-B=").append(wba>0?"+":"").append(wba)
-                 .append(", G-M=").append(wbg>0?"+":"").append(wbg);
-                b.append("\n");
-            }
-            b.append("- 实测曝光：").append(shutterText(tv)).append(" ").append(apertureText(av)).append(" ").append(isoText(sv,ib))
-             .append("（APEX av=").append(av).append(" tv=").append(tv).append(" sv=").append(sv).append(" 基准=").append(ib).append("）\n");
-            if(isox>0||tvx!=0||aedev!=0){
-                b.append("- 实时读数：");
-                if(isox>0)b.append("直接ISO=").append(isox);
-                if(tvx!=0){if(isox>0)b.append("；");b.append("快门编码→").append(shutterCodeText(tvx)).append("(raw ").append(tvx).append(")");}
-                if(aedev!=0){if(isox>0||tvx!=0)b.append("；");b.append("AE偏差(目标-实测)=").append(signedEv(aedev));}
-                b.append("\n");
-            }
-            b.append("- AE目标：").append(shutterText(stv)).append(" ").append(apertureText(sav)).append(" ").append(isoText(ssv,ib)).append("\n");
-            if(out6!=0)b.append("- 慢快门取景标志 out6=").append(out6).append("\n");
-            String z=o.optString("z","");
-            if(z.length()>=144*4){
-                int[] pct=new int[144];int sum=0,hi=0,lo=0;
-                for(int i=0;i<144;i++){
-                    int v=0;
-                    try{v=Integer.parseInt(z.substring(i*4,i*4+4),16);}catch(NumberFormatException ignored){}
-                    int p=Math.min(100,(int)Math.round(v*100.0/65535.0));
-                    pct[i]=p;sum+=p;if(p>=80)hi++;if(p<=8)lo++;
-                }
-                b.append("- 场景12×12分区亮度(0全黑..100饱和；数组行优先，方向未校准)：平均").append(Math.round(sum/144.0))
-                 .append("，亮区(>=80)").append(hi).append("/144，暗区(<=8)").append(lo).append("/144\n");
-                for(int r=0;r<12;r++){
-                    b.append("  ");
-                    for(int c=0;c<12;c++){
-                        if(c>0)b.append(' ');
-                        int p=pct[r*12+c];
-                        if(p<10)b.append('0');
-                        b.append(p);
-                    }
-                    b.append('\n');
-                }
-            }else b.append("- 场景亮度：无144区数据\n");
-            return b.toString();
-        }catch(Exception ex){
-            return "相机原始数据："+raw+"\n";
-        }
+        try{return new Meter(FieldLog.clean(raw),"").context();}
+        catch(Exception ex){return "";}
     }
     static byte[] chat(String q,String context)throws JSONException{
         String data=context==null||context.isEmpty()?"":describe(context);
         boolean has=!data.isEmpty();
-        String prompt="你是一代松下 DC-S5 摄影助手。中文纯文本，直接回答，尽量在60字内，最多85字，不要Markdown、表情或引文标号。先给可执行建议，曝光参数标明快门、光圈、ISO。"
+        String prompt="你是噜咪，一代松下 DC-S5 摄影助手。中文纯文本，先给操作建议，尽量在60字内，最多85字，不要Markdown、表情或引文标号。"
             +(has
-                ?"用户消息末尾附有机身实测参数（含程序模式、测光、对焦模式/区域/距离、镜头与焦距、白平衡及偏移、实时ISO/快门、AE偏差、曝光补偿）和12×12分区亮度；请据此判断曝光并给出具体调整值（例如快门/光圈/ISO改到多少、曝光补偿±EV，必要时建议测光/对焦/白平衡调整）。分区亮度只代表明暗分布且方向未校准，不代表看到了画面，不要编造构图或色彩细节。"
-                :"你只收到语音转写，没有画面、相机参数和定位，不要假装看到画面；缺少数据时可先给通用建议并说明。")
+                ?"附有取景时机身参数。分区仅描述横拍时的相对明暗，不能确认主体、颜色、过曝、欠曝或逆光；不要声称看到了画面。勿推测未提供的白平衡、对焦框或录制帧率。仅在相关时结合档位给出具体调节建议。"
+                :"仅收到语音转写，缺少画面、机身信息和定位。")
             +"实时天气须查可靠来源并说明地点和时间，地点不明先询问城市，不得编造。手机当地时间为"+
             new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm Z",Locale.US).format(new Date());
         String user=has?q+"\n\n"+data:q;
@@ -346,7 +208,10 @@ final class DeepSeek implements Receiver.Assistant {
                 String q=parse(post(n,k,"/v1/tools/asr","multipart/form-data; boundary="+boundary,
                                     form(wav,boundary),"语音识别",attempt),true);
                 if(current()&&attempt==taskId)app.update(gen,needsWeb(q)?"正在查询…":"正在回答…",q,"");
-                String result=parse(post(n,k,"/chat/completions","application/json",chat(q,context),"问答",attempt),false);
+                byte[] response=post(n,k,"/chat/completions","application/json",chat(q,context),"问答",attempt);
+                FieldLog log=app.diagnostic;
+                if(log!=null&&current())log.event("usage","model","deepseek-flash","usage",FieldLog.usage(new JSONObject(new String(response,StandardCharsets.UTF_8))));
+                String result=parse(response,false);
                 return result.replace(k,"[已隐藏]");
             }),55);
             if(!current())throw new InterruptedIOException();
@@ -367,6 +232,8 @@ final class DeepSeek implements Receiver.Assistant {
         final int attempt=++taskId;
         try{
             app.update(gen,"正在准备机身朗读…",null,null);
+            FieldLog log=app.diagnostic;
+            if(log!=null&&current())log.event("tts","remote",onlineVoice,"input_chars",text.codePointCount(0,text.length()));
             byte[] pcm=bounded(()->{
                 if(!onlineVoice)return app.offlineSpeech(gen,text);
                 return cellular((n,k)->{

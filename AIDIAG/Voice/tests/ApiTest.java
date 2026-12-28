@@ -48,5 +48,49 @@ public class ApiTest {
             check(!wifiReq.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET));
         }
         System.out.println("PASS quiet pause compensation and WPA2/WPA3 Wi-Fi-only network requests");
+        if(args.length>1){
+            String[] places={"左上","右上","右下","左下","中央","全黑"};
+            try(BufferedReader r=new BufferedReader(new FileReader(args[1]))){
+                for(int i=0;i<6;i++){
+                    String raw=r.readLine();
+                    Meter m=new Meter(FieldLog.clean(raw),"fixture");
+                    check(m.valid&&m.area.startsWith(places[i]));
+                    check(i==5?m.peak==0:m.dominance>=80);
+                    check(m.values[2].equals("400")&&m.values[1].equals("1/800s"));
+                    String prompt=DeepSeek.describe(raw);
+                    check(prompt.contains(places[i])&&!prompt.contains("AWB")&&!prompt.contains("帧率")&&!prompt.contains("对焦框"));
+                    System.out.println("PASS DC-S5 "+(i+9)+" "+m.area+" peak="+m.peak+" strongest="+m.dominance+"%");
+                }
+            }
+        }
+        check(DeepSeek.describe("{invalid-SECRET").isEmpty());
+        JSONObject snapshot=new JSONObject().put("av",720).put("ev",-256).put("isox",400)
+            .put("seq",3).put("probe",new String(new char[92]).replace('\0','0'))
+            .put("z",new String(new char[576]).replace('\0','a'))
+            .put("question","NOT_FOR_LOGS").put("password","NOT_FOR_LOGS");
+        JSONObject sanitized=FieldLog.clean(snapshot.toString());
+        check(!sanitized.toString().contains("NOT_FOR_LOGS")&&sanitized.getInt("ev")==-256);
+        Meter flat=new Meter(sanitized,"test");
+        check(flat.area.equals("明暗接近")&&flat.dominance==0);
+        check(!new Meter(new JSONObject(),"test").valid);
+        check(sanitized.getString("probe").length()==92&&sanitized.getString("z").length()==576);
+        try{FieldLog.clean("{\"z\":\"01\"}");throw new AssertionError();}catch(JSONException expected){}
+        check(FieldLog.clean("{}").getString("z").isEmpty());
+        check(FieldLog.usage(new JSONObject()).isNull("prompt_tokens"));
+        JSONObject stat=FieldLog.usage(new JSONObject("{\"usage\":{\"prompt_tokens\":40,\"prompt_cache_hit_tokens\":10,\"secret\":1}}"));
+        check(stat.getInt("prompt_tokens")==40&&stat.getInt("prompt_cache_hit_tokens")==10&&!stat.has("secret"));
+        try{
+            check(FieldLog.append(f,sanitized)&&FieldLog.append(f,stat));
+            try(BufferedReader reader=new BufferedReader(new FileReader(f))){
+                check(new JSONObject(reader.readLine()).getInt("seq")==3);
+                check(new JSONObject(reader.readLine()).getInt("prompt_tokens")==40&&reader.readLine()==null);
+            }
+            File older=new File(f.getPath()+".1");
+            try{
+                try(RandomAccessFile rf=new RandomAccessFile(f,"rw")){rf.setLength(2097153);}
+                check(FieldLog.append(f,stat)&&older.length()==2097153&&f.length()<1024);
+            }finally{older.delete();}
+        }finally{f.delete();}
+        System.out.println("PASS 144 zones, raw probes, missing or truncated zones, privacy allowlist, usage and JSONL append");
     }
 }

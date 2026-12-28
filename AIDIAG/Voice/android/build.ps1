@@ -1,4 +1,5 @@
-param([string]$Sdk=$env:ANDROID_HOME,[switch]$Dev)
+param([string]$Sdk=$env:ANDROID_HOME,[switch]$Dev,[switch]$Field)
+if($Field){$Dev=$true}
 $ErrorActionPreference='Stop'
 if(!$Sdk){$Sdk=if(Test-Path "$env:LOCALAPPDATA\Android\Sdk\platforms\android-33\android.jar"){"$env:LOCALAPPDATA\Android\Sdk"}else{"D:\Android\sdk"}}
 Set-Location $PSScriptRoot
@@ -7,6 +8,7 @@ $j=Join-Path $Sdk 'platforms\android-33\android.jar'
 $dest=Join-Path $PSScriptRoot '..\dist'
 if($Dev){$dest=Join-Path $PSScriptRoot '..\..\..\build'}
 $apk=if($Dev){"$dest\S5Voice-dev.apk"}else{"$dest\S5Voice.apk"}
+if($Field){$apk="$dest\Lumi-field.apk"}
 $work=Join-Path $env:TEMP ("s5voice-"+[Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $dest,"$work\classes","$work\dex" | Out-Null
 function Invoke-BuildTool($exe,[string[]]$params){
@@ -21,10 +23,14 @@ if($Dev){
     $xml=Get-Content -LiteralPath $manifest -Raw -Encoding UTF8
     $xml=$xml.Replace('package="cn.s5.voice"','package="cn.s5.voice.dev"').Replace('android:name=".','android:name="cn.s5.voice.').Replace('android:label="S5 语音"','android:label="S5 语音 Dev"')
     if(!$xml.Contains('package="cn.s5.voice.dev"')){throw "Invalid development package"}
+    if($Field){
+        $xml=$xml.Replace('package="cn.s5.voice.dev"','package="cn.s5.voice.lumi"').Replace('android:label="S5 语音 Dev"','android:label="噜咪"')
+        $xml=$xml.Replace('android:versionCode="4"','android:versionCode="6"').Replace('android:versionName="0.4"','android:versionName="0.6.0"')
+    }
     $manifest="$work\AndroidManifest.xml"
     [IO.File]::WriteAllText($manifest,$xml,[Text.UTF8Encoding]::new($false))
 }
-Invoke-BuildTool "$b\aapt.exe" @('package','-f','-M',$manifest,'-I',$j,'-F',"$work\app.apk")
+Invoke-BuildTool "$b\aapt.exe" @('package','-f','-M',$manifest,'-S','res','-I',$j,'-F',"$work\app.apk")
 Push-Location "$work\dex"
 try { Invoke-BuildTool "$b\aapt.exe" @('add',"$work\app.apk",'classes.dex') } finally {Pop-Location}
 Invoke-BuildTool "$b\zipalign.exe" @('-f','4',"$work\app.apk","$work\aligned.apk")

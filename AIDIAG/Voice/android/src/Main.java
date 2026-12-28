@@ -26,12 +26,17 @@ public final class Main extends Activity {
     TextView aiState,question,answer;
     Button settings,demo;
     Button network;
+    Button trial;
+    LinearLayout guide;
+    TextView nextStep;
+    CheckBox logSession;
+    boolean fieldRequested;
     TextView route;
     SharedPreferences ap;
     boolean pendingTest,pendingStart;
     final Runnable refreshRoute=new Runnable(){
         public void run(){
-            route.setText(CameraWifi.route(Main.this));
+            refreshTools();
             route.postDelayed(this,3000);
         }
     };
@@ -42,7 +47,7 @@ public final class Main extends Activity {
     LinearLayout box(LinearLayout parent) {
         LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(px(18),px(17),px(18),px(18));
-        GradientDrawable g=bg(0xff111215,20);g.setStroke(px(1),0xff27292f);l.setBackground(g);
+        GradientDrawable g=bg(SURFACE,20);g.setStroke(px(1),0xff27292f);l.setBackground(g);
         add(parent,l,-2,16);return l;
     }
     void add(LinearLayout root,View v,int height,int top) {
@@ -54,50 +59,291 @@ public final class Main extends Activity {
         v.setLineSpacing(px(2),1);add(p,v,-2,top);return v;
     }
     Button button(LinearLayout p,String s,int c,View.OnClickListener ev) {
-        Button b=new Button(this);b.setText(s);b.setTextColor(WHITE);b.setBackground(bg(c,13));
+        Button b=new Button(this);b.setText(s);b.setTextColor(WHITE);b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x28ffffff),bg(c,13),null));
         b.setOnClickListener(ev);b.setTextSize(16);b.setAllCaps(false);add(p,b,50,12);return b;
     }
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);last=new File(getFilesDir(),"last.wav");
-        getWindow().setStatusBarColor(0xff060709);getWindow().setNavigationBarColor(0xff060709);
-        ScrollView sc=new ScrollView(this); sc.setBackgroundColor(0xff060709);
-        LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(px(21),px(24),px(21),px(28));sc.addView(col);
-        label(col,"DC-S5    /    VOICE",13,BLUE,0).setLetterSpacing(.15f);
-        label(col,"机身语音",30,WHITE,7).setTypeface(Typeface.DEFAULT_BOLD);
-        LinearLayout panel=box(col);
-        label(panel,"相机连接   ·   192.168.54.1",13,MUTED,0);
-        status=label(panel,"等待连接",21,WHITE,7);
-        codeText=label(panel,"",28,BLUE,6);codeText.setLetterSpacing(.16f);codeText.setVisibility(View.GONE);
-        hint=label(panel,"先连接 LUMIX Lab 独立热点，在相机「AI 语音」中开启连接。",15,MUTED,8);
-        connect=button(panel,"连接相机",0xff5e6ad2,v->{if(link!=null&&link.online)link.end("已断开");else startLink(false);});
+    static final int INK=0xff090a0e, SURFACE=0xff14151b, SOFT=0xff242631, PRIMARY=0xff5e6ad2;
+    final ScrollView[] pages=new ScrollView[3];
+    final LinearLayout[] tabs=new LinearLayout[3];
+    final TextView[] captions=new TextView[3], readings=new TextView[4];
+    final NavGlyph[] glyphs=new NavGlyph[3];
+    TextView title,badge,device,scene,summary,notes,meterTime,details,counters,diagnosis,routeHint,storage;
+    Button history,example,notification;
+    LinearLayout recent;
+    Heat heat,mini;
+    Meter pinned,latest;
+    int page;
+    SharedPreferences uiPrefs;
+    String sessionKey="";
+    void tab(int i){
+        page=i;
+        for(int j=0;j<3;j++){
+            pages[j].setVisibility(i==j?View.VISIBLE:View.GONE);
+            captions[j].setTextColor(i==j?BLUE:MUTED);
+            tabs[j].setSelected(i==j);glyphs[j].invalidate();
+        }
+        title.setText(new String[]{"噜咪","测光","设置"}[i]);
+    }
+    LinearLayout row(LinearLayout p,int top){
+        LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);add(p,l,-2,top);return l;
+    }
+    void flex(View v,int right){
+        LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)v.getLayoutParams();
+        lp.width=0;lp.weight=1;lp.rightMargin=px(right);
+    }
+    void wrap(View v){v.getLayoutParams().width=-2;}
+    TextView heading(LinearLayout p,String name){
+        TextView t=label(p,name,17,WHITE,0);t.setTypeface(Typeface.DEFAULT_BOLD);return t;
+    }
+    void chrome(Bundle state){
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(INK);
+        LinearLayout h=row(root,0);h.setPadding(px(21),px(14),px(21),px(6));
+        title=label(h,"噜咪",26,WHITE,0);title.setTypeface(Typeface.DEFAULT_BOLD);wrap(title);
+        TextView brand=label(h,"  LUMI",12,BLUE,3);brand.setLetterSpacing(.18f);flex(brand,0);
+        badge=label(h,"DC-S5",12,MUTED,0);wrap(badge);badge.setBackground(bg(SOFT,20));
+        badge.setPadding(px(12),px(5),px(12),px(5));
+        FrameLayout content=new FrameLayout(this);root.addView(content,new LinearLayout.LayoutParams(-1,0,1));
+        View line=new View(this);line.setBackgroundColor(0xff242630);add(root,line,1,0);
+        LinearLayout nav=row(root,0);nav.setBackgroundColor(0xff101116);nav.setPadding(0,px(4),0,px(6));
+        for(int i=0;i<3;i++){
+            final int j=i;
+            ScrollView sc=pages[i]=new ScrollView(this);sc.setVerticalScrollBarEnabled(false);
+            content.addView(sc,new FrameLayout.LayoutParams(-1,-1));
+            LinearLayout col=new LinearLayout(this);col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(px(18),0,px(18),px(26));sc.addView(col);
+            LinearLayout t=tabs[i]=new LinearLayout(this);t.setGravity(Gravity.CENTER);
+            t.setOrientation(LinearLayout.VERTICAL);add(nav,t,61,0);flex(t,0);
+            glyphs[i]=new NavGlyph(i);add(t,glyphs[i],31,0);
+            captions[i]=label(t,new String[]{"拍摄","测光","设置"}[i],12,MUTED,1);
+            captions[i].setGravity(Gravity.CENTER);t.setOnClickListener(v->tab(j));
+        }
+        setContentView(root);tab(state==null?0:state.getInt("tab",0));
+    }
+    protected void onSaveInstanceState(Bundle b){b.putInt("tab",page);super.onSaveInstanceState(b);}
+    LinearLayout column(int i){return (LinearLayout)pages[i].getChildAt(0);}
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);last=new File(getFilesDir(),"last.wav");
+        getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(0xff101116);
         ap=getSharedPreferences(CameraWifi.STORE,MODE_PRIVATE);
-        route=label(panel,"",14,BLUE,12);
-        network=button(panel,"设置相机专用 Wi-Fi",0xff292b34,v->setupWifi());
-        if(Build.VERSION.SDK_INT<29)network.setVisibility(View.GONE);
+        uiPrefs=getSharedPreferences("lumi_ui",MODE_PRIVATE);
         prefs=getSharedPreferences("assistant",MODE_PRIVATE);
+        chrome(state);
+        LinearLayout col=column(0),tools=column(2),meter=column(1);
+        LinearLayout panel=box(col);
+        GradientDrawable hero=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xff242640,0xff191b2b,0xff13151f});
+        hero.setCornerRadius(px(23));hero.setStroke(px(1),0xff373a57);panel.setBackground(hero);
+        LinearLayout heroRow=row(panel,0),left=new LinearLayout(this);
+        left.setOrientation(LinearLayout.VERTICAL);add(heroRow,left,-2,0);flex(left,0);
+        device=label(left,"LUMIX    /    DC-S5",12,BLUE,0);device.setLetterSpacing(.12f);
+        status=label(left,"等待连接",24,WHITE,6);status.setTypeface(Typeface.DEFAULT_BOLD);
+        codeText=label(left,"",25,BLUE,3);codeText.setLetterSpacing(.14f);codeText.setVisibility(View.GONE);
+        ImageView avatar=new ImageView(this);avatar.setImageResource(getResources().getIdentifier("lumi_face","drawable",getPackageName()));
+        avatar.setBackground(new Orbit());avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        heroRow.addView(avatar,new LinearLayout.LayoutParams(px(106),px(106)));
+        avatar.setOnClickListener(v->v.animate().rotationBy(360).setDuration(540).start());
+        hint=label(panel,"",14,0xffc9cce0,4);
+        connect=button(panel,"连接相机",PRIMARY,v->{if(link!=null&&link.online)link.end("已断开");else{fieldRequested=false;startLink(false);}});
+        route=label(panel,"",13,BLUE,12);route.setGravity(Gravity.CENTER);
+        route.setOnClickListener(v->{if(online)tab(2);else setupWifi();});
+        LinearLayout live=box(col);live.setOnClickListener(v->{pinned=null;paintMeter();tab(1);});
+        LinearLayout top=row(live,0);flex(heading(top,"取景快照"),0);
+        TextView more=label(top,"查看测光  ›",13,BLUE,0);wrap(more);
+        LinearLayout strip=row(live,15);
+        mini=new Heat();strip.addView(mini,new LinearLayout.LayoutParams(px(65),px(48)));
+        LinearLayout desc=new LinearLayout(this);desc.setOrientation(LinearLayout.VERTICAL);add(strip,desc,-2,0);
+        flex(desc,0);desc.setPadding(px(14),0,0,0);
+        scene=label(desc,"等待第一帧",16,WHITE,0);summary=label(desc,"连接后短按 LVF",13,MUTED,3);
+        LinearLayout values=row(live,18);
+        for(int j=0;j<4;j++){
+            LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);add(values,c,-2,0);flex(c,0);
+            label(c,new String[]{"光圈","快门","ISO","焦距"}[j],12,MUTED,0);
+            readings[j]=label(c,"—",15,WHITE,4);readings[j].setTypeface(Typeface.DEFAULT_BOLD);
+        }
         LinearLayout assistant=box(col);
-        label(assistant,"DeepSeek   ·   摄影助手",15,BLUE,0);
-        aiState=label(assistant,"",16,WHITE,8);
-        question=label(assistant,"",15,MUTED,8);
-        answer=label(assistant,"",17,WHITE,8);
-        answer.setTextIsSelectable(true);
-        settings=button(assistant,"设置 DeepSeek",0xff292b34,v->configure());
-        demo=button(assistant,"免密钥测试连接",0xff22232a,v->startLink(true));
+        LinearLayout bar=row(assistant,0);flex(heading(bar,"语音助手"),0);
+        TextView edit=label(bar,"配置  ›",13,BLUE,0);wrap(edit);bar.setOnClickListener(v->configure());
+        aiState=label(assistant,"",15,BLUE,10);
+        question=label(assistant,"",15,MUTED,10);
+        answer=label(assistant,"",17,WHITE,8);answer.setTextIsSelectable(true);
         resetAssistant();
-        label(assistant,"问答需开启移动数据。在相机「AI 语音」中可打开「机身朗读回答」。",13,MUTED,10);
-        LinearLayout clip=box(col);
-        label(clip,"最近一条录音",15,WHITE,0);
-        wave=new Wave(this);add(clip,wave,66,10);
-        clipText=label(clip,"还没有收到录音",14,MUTED,5);
-        play=button(clip,"播放录音",0xff292b34,v->listen());
-        save=button(clip,"导出 WAV",0xff22232a,v->{
+        label(assistant,"长按机身 LVF 说话，松开发送。机身可开启朗读，播放时短按停止。",13,MUTED,8);
+        LinearLayout clip=box(col);heading(clip,"最近录音");
+        wave=new Wave(this);add(clip,wave,52,10);clipText=label(clip,"尚未收到录音",14,MUTED,5);
+        LinearLayout sound=row(clip,0);
+        play=button(sound,"播放录音",SOFT,v->listen());flex(play,8);
+        save=button(sound,"导出 WAV",SOFT,v->{
             Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("audio/wav")
                 .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"S5-voice.wav");
             try {startActivityForResult(i,7);}catch(Exception e){toast("无法打开文件选择器");}
+        });flex(save,0);
+        label(clip,"只使用相机麦克风。新录音会覆盖上一条。",12,MUTED,10);
+        LinearLayout map=box(meter);
+        LinearLayout mh=row(map,0);flex(heading(mh,"分区亮度"),0);wrap(label(mh,"12 × 12",13,BLUE,0));
+        meterTime=label(map,"",13,MUTED,6);
+        heat=new Heat();add(map,heat,218,15);
+        notes=label(map,"",17,WHITE,14);
+        details=label(map,"",14,MUTED,7);
+        example=button(map,"查看测光示例",SOFT,v->{
+            pinned=pinned==null?exampleMeter():null;paintMeter();
         });
-        label(col,"仅使用相机麦克风。配对后支持后台接收，连接期间耗电会增加。可在通知栏或应用内断开。新录音覆盖上一条，重要录音请先导出。",13,MUTED,18);
-        setContentView(sc);updateClip();
+        label(map,"按横拍方向排列，颜色越浅代表相对越亮。此图无法判定高光是否溢出。",13,MUTED,12);
+        LinearLayout track=box(meter);heading(track,"本次连接");
+        counters=label(track,"",13,MUTED,5);
+        recent=new LinearLayout(this);recent.setOrientation(LinearLayout.VERTICAL);add(track,recent,-2,0);
+        LinearLayout net=box(tools);heading(net,"相机与网络");
+        routeHint=label(net,"",14,MUTED,9);
+        network=button(net,"设置专用 Wi-Fi",PRIMARY,v->setupWifi());
+        if(Build.VERSION.SDK_INT<29)network.setVisibility(View.GONE);
+        notification=button(net,"允许后台连接通知",SOFT,v->{
+            if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},46);
+        });
+        LinearLayout ai=box(tools);heading(ai,"语音与回答");
+        label(ai,"本地模式只分析测光，不识别语音。启用 DeepSeek 后可用移动数据转写、问答及按需朗读。",14,MUTED,8);
+        settings=button(ai,"设置 DeepSeek",SOFT,v->configure());
+        LinearLayout logBox=box(tools);heading(logBox,"自动诊断");
+        logSession=new CheckBox(this);logSession.setText("连接期间自动记录");logSession.setTextColor(WHITE);
+        logSession.setChecked(uiPrefs.getBoolean("log",true));
+        logSession.setOnCheckedChangeListener((b,on)->uiPrefs.edit().putBoolean("log",on).apply());
+        add(logBox,logSession,-2,8);
+        label(logBox,"空闲取景时约每 32 秒采集参数和分区亮度，同时记录连接、延迟与用量。仅存本机，不含录音、问答、密码或密钥。关闭后仍可手动测光。",13,MUTED,4);
+        diagnosis=label(logBox,"",14,BLUE,10);
+        storage=label(logBox,"",13,MUTED,8);
+        LinearLayout data=row(logBox,0);
+        flex(button(data,"导出日志",SOFT,v->exportLog()),8);
+        flex(button(data,"清理日志",SOFT,v->clearLogs()),0);
+        LinearLayout lab=box(tools);heading(lab,"开发测试");
+        label(lab,"引导模式会单独记录采样。两种测试均不调用云端服务。",13,MUTED,7);
+        trial=button(lab,"引导采样 · 29 项",SOFT,v->{fieldRequested=true;tab(0);startLink(true);});
+        demo=button(lab,"测试语音回传",SOFT,v->{fieldRequested=false;tab(0);startLink(true);});
+        label(tools,"LUMI    /    0.6.0      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
+        guide=box(col);guide.setVisibility(View.GONE);
+        label(guide,"取景时短按 LVF 采一条 · 自动下一步",14,BLUE,0);
+        nextStep=label(guide,"",18,WHITE,8);
+        LinearLayout row=new LinearLayout(this);add(guide,row,-2,0);
+        String[] actions={"上一步","跳过","从头开始"};
+        for(int x=0;x<actions.length;x++){
+            final int action=x;
+            Button b=button(row,actions[x],0xff292b34,v->{
+                if(link==null||link.diagnostic==null)return;
+                FieldLog log=link.diagnostic;
+                log.move(action==2?0:log.step+(action==0?-1:1));
+                nextStep.setText(log.prompt());
+            });
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)b.getLayoutParams();
+            lp.width=0;lp.weight=1;lp.rightMargin=px(4);b.setTextSize(14);
+        }
+        label(guide,"切换设置后退出菜单，等画面稳定再按。长按 LVF 测语音。有回答时短按先收起。单次引导 20 分钟。",13,MUTED,8);
+        col.removeView(guide);col.addView(guide,1);
+        updateClip();paintMeter();refreshTools();
+    }
+    void exportLog(){
+        if(online){toast("请先断开连接");return;}
+        if(FieldLog.size(this)==0){toast("尚无日志");return;}
+        Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,FieldLog.FILE);
+        try{startActivityForResult(i,8);}catch(Exception e){toast("无法打开文件选择器");}
+    }
+    void clearLogs(){
+        if(online){toast("请先断开连接");return;}
+        new AlertDialog.Builder(this).setTitle("清理 0.6 诊断日志？").setMessage("将删除本版在手机上保留的两份滚动日志。录音、旧版日志和设置会保留。")
+            .setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->{
+                if(!online)toast(FieldLog.clearFiles(this)?"已清理":"清理失败");refreshTools();
+            }).show();
+    }
+    void refreshTools(){
+        String r=CameraWifi.route(this);
+        boolean direct=ap.getBoolean("direct",false),occupied=r.startsWith("相机热点");
+        route.setText((direct?"专用 Wi-Fi":"手动 Wi-Fi")+"   ·   "+(occupied?"热点占用默认网络":r.replace("默认网络 · ","")));
+        route.setTextColor(occupied?0xffffbd80:BLUE);
+        routeHint.setText(occupied?"相机热点正在占用默认网络。先断开本次连接，在系统 WLAN 关闭该热点自动连接并断开，再启用专用 Wi-Fi。":
+            direct?"已配置专用 Wi-Fi。打开机身独立热点，保持移动数据开启，在拍摄页发起连接。":
+            "建议启用专用 Wi-Fi，让相机使用独立连接。手机保持移动数据开启，无需在系统 WLAN 连接相机。");
+        FieldLog log=link==null?null:link.diagnostic;
+        diagnosis.setText(log==null?(online?"本次未记录":"断开后可导出或清理"):log.failed?"日志写入失败，请检查存储":
+            "心跳 "+log.heartbeats+"   ·   熄屏 "+log.screenOff+"   ·   热点占用 "+log.hotspot+"\n最近心跳间隔 "+log.interval+" ms");
+        storage.setText(String.format(Locale.US,"本机 %.1f KB   ·   两份滚动日志，每份约 2 MB",FieldLog.size(this)/1024.0));
+        notification.setVisibility(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=0?View.VISIBLE:View.GONE);
+    }
+    Meter exampleMeter(){
+        try{
+            StringBuilder s=new StringBuilder();
+            for(int j=0;j<144;j++){
+                double d=Math.pow((j%12-8.6)/2.2,2)+Math.pow((j/12-2.1)/2.5,2);
+                s.append(String.format(Locale.US,"%04x",(int)(10+1450*Math.exp(-d)+22*(11-j/12))));
+            }
+            return new Meter(new org.json.JSONObject().put("z",s.toString()).put("prog",18)
+                .put("av",1279).put("tvx",2000).put("isox",400).put("focal",35),"示例");
+        }catch(Exception ex){return null;}
+    }
+    String clock(Meter m){
+        return new java.text.SimpleDateFormat("HH:mm:ss",Locale.US).format(new java.util.Date(m.when));
+    }
+    void paintMeter(){
+        mini.set(latest);
+        scene.setText(latest==null?"等待第一帧":latest.area+"   ·   "+clock(latest));
+        summary.setText(latest==null?"连接后短按 LVF":latest.info());
+        for(int i=0;i<4;i++)readings[i].setText(latest==null?"—":latest.values[i]);
+        Meter m=pinned==null?latest:pinned;
+        heat.set(m);
+        meterTime.setText(m==null?"等待相机数据":"示例".equals(m.source)?"示例数据  ·  未写入日志":
+            m.source+"   ·   "+clock(m)+(pinned==null?"   ·   最近一帧":"   ·   已固定"));
+        notes.setText(m==null?"短按机身 LVF 获取测光":m.advice);
+        details.setText(m==null?"开启自动诊断后，空闲取景也会刷新。":
+            m.compact()+"\n"+m.info()+(m.lens.isEmpty()?"":"\n"+m.lens)+(m.valid?"\n原始峰值 "+m.peak+(m.dominance==0?"":"   ·   最亮分区占比 "+m.dominance+"%"):""));
+        example.setText(pinned!=null?(latest==null?"关闭示例":"返回最近一帧"):"查看测光示例");
+        counters.setText(link==null||link.readings.isEmpty()?"尚无快照":"共 "+link.readingCount+" 条，保留最近 24 条，点按固定查看");
+        recent.removeAllViews();
+        if(link!=null)for(Meter entry:link.readings){
+            TextView t=label(recent,clock(entry)+"    "+entry.source+"    "+entry.area,14,entry==pinned?BLUE:WHITE,6);
+            t.setPadding(px(12),px(12),px(10),px(12));t.setBackground(bg(SOFT,12));
+            t.setOnClickListener(v->{pinned=entry;paintMeter();pages[1].scrollTo(0,0);});
+        }
+    }
+    final class Heat extends View {
+        final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Meter m;
+        Heat(){super(Main.this);}
+        void set(Meter value){m=value;invalidate();}
+        protected void onDraw(Canvas c){
+            float dx=getWidth()/12f,dy=getHeight()/12f,g=Math.min(dx,dy)*.07f;
+            for(int i=0;i<144;i++){
+                int color=0xff292c37;
+                if(m!=null&&m.valid){
+                    double z=m.peak==0?0:m.dominance==0?.35:Math.sqrt(Math.max(0,m.cells[i]-m.floor)/(double)(m.peak-m.floor));
+                    color=Color.rgb((int)(24+185*z*z),(int)(30+199*z),(int)(52+203*z));
+                }
+                paint.setColor(color);
+                float x=i%12*dx,y=i/12*dy;
+                c.drawRoundRect(x+g,y+g,x+dx-g,y+dy-g,2*g,2*g,paint);
+            }
+        }
+    }
+    final class NavGlyph extends View {
+        int id;
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        NavGlyph(int n){super(Main.this);id=n;p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeWidth(1.8f);}
+        protected void onDraw(Canvas c){
+            c.translate(getWidth()/2f,getHeight()/2f);c.scale(px(24)/24f,px(24)/24f);
+            p.setColor(page==id?BLUE:MUTED);
+            if(id==0){c.drawRoundRect(-10,-6,10,9,3,3,p);c.drawCircle(0,1.4f,4,p);c.drawLine(-4,-9,4,-9,p);}
+            else if(id==1){for(int i=0;i<4;i++){float x=-9+11*(i%2),y=-9+11*(i/2);c.drawRoundRect(x,y,x+7,y+7,1.6f,1.6f,p);}}
+            else for(int i=0;i<3;i++){float y=(i-1)*7,x=i==1?-4:4;c.drawLine(-10,y,x-2.4f,y,p);c.drawLine(x+2.4f,y,10,y,p);c.drawCircle(x,y,2.2f,p);}
+        }
+    }
+    final class Orbit extends android.graphics.drawable.Drawable {
+        Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        public void draw(Canvas c){
+            float r=getBounds().width()/2f;
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(px(1));p.setColor(0x406e79e2);
+            c.drawCircle(r,r,.93f*r,p);c.drawCircle(r,r,.76f*r,p);
+            p.setStyle(Paint.Style.FILL);p.setColor(BLUE);c.drawCircle(r*.27f,r*.425f,px(3),p);
+            c.drawCircle(r*1.55f,r*1.75f,px(2),p);
+        }
+        public void setAlpha(int a){}
+        public void setColorFilter(ColorFilter f){}
+        public int getOpacity(){return PixelFormat.TRANSLUCENT;}
     }
     boolean enabled(){return prefs.contains("key")&&prefs.getBoolean("enabled",false);}
     void show(TextView label,String value){
@@ -105,7 +351,7 @@ public final class Main extends Activity {
         label.setText(value);label.setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);
     }
     void resetAssistant(){
-        aiState.setText(enabled()?"已开启   ·   "+(prefs.getBoolean("remote",false)?"云端朗读":"系统离线朗读"):"仅接收录音   ·   问答已关闭");
+        aiState.setText(enabled()?"DeepSeek   ·   "+(prefs.getBoolean("remote",false)?"云端朗读":"系统离线朗读"):"本地测光   ·   未开启语音问答");
         show(question,"");show(answer,"");
     }
     void setupWifi(){
@@ -165,7 +411,7 @@ public final class Main extends Activity {
             .setPositiveButton("保存",null).setNegativeButton("取消",null);
         if(saved)builder.setNeutralButton("清除密钥",(d,w)->{
             try{Vault.clear(prefs);}catch(Exception e){toast("清除异常，请检查设置");}
-            resetAssistant();
+            resetAssistant();renderLink();
         });
         AlertDialog dialog=builder.create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -179,7 +425,7 @@ public final class Main extends Activity {
                 if(!k.isEmpty())Vault.save(prefs,k);
                 if(use.isChecked()&&!Vault.load(prefs).matches("[!-~]{12,512}"))throw new IOException();
                 if(!prefs.edit().putBoolean("enabled",use.isChecked()).putBoolean("remote",remote.isChecked()).commit())throw new IOException();
-                resetAssistant();dialog.dismiss();
+                resetAssistant();dialog.dismiss();renderLink();
             }catch(Exception e){toast("密钥保存或读取失败，请重新填写");}
         });
     }
@@ -216,6 +462,7 @@ public final class Main extends Activity {
         }
     };
     void controls(boolean ready){
+        trial.setEnabled(ready);
         network.setEnabled(ready);
         connect.setEnabled(ready);demo.setEnabled(ready);settings.setEnabled(ready);
     }
@@ -224,20 +471,41 @@ public final class Main extends Activity {
         controls(true);
         online=l.online;
         status.setText(l.status);show(codeText,l.pin);
-        connect.setText(online?"断开连接":"连接相机");
+        connect.setText(online?"断开连接":enabled()?"连接相机   ·   DeepSeek":"连接相机   ·   本地测光");
+        if(!sessionKey.equals(String.valueOf(l.generation))){
+            sessionKey=String.valueOf(l.generation);
+            if(online)pinned=null;
+        }
+        Meter now=l.readings.isEmpty()?null:l.readings.get(0);
+        if(latest!=now){latest=now;paintMeter();}
+        badge.setText(online?(l.pin.isEmpty()?"连接会话":"正在配对"):"未连接");
+        badge.setTextColor(online?BLUE:MUTED);
+        refreshTools();
+        trial.setVisibility(online?View.GONE:View.VISIBLE);
+        logSession.setEnabled(!online);
+        boolean field=online&&l.calibrating&&l.diagnostic!=null;
+        guide.setVisibility(field?View.VISIBLE:View.GONE);
+        if(field)nextStep.setText(l.diagnostic.prompt());
         demo.setVisibility(online?View.GONE:View.VISIBLE);
         settings.setText(online?"断开连接后可设置":"设置 DeepSeek");
         boolean direct=ap.getBoolean("direct",false);
         network.setText(direct?"专用 Wi-Fi 已启用 · 设置":"设置相机专用 Wi-Fi");
-        hint.setText(!online?(direct?"在相机开启独立热点和 AI 语音，直接点连接，允许系统弹窗。":"可设置专用 Wi-Fi 保留上网，也可手动连接相机独立热点。"):
+        hint.setText(!online?(direct?"在相机开启独立热点和 AI 语音，直接点连接，允许系统弹窗。":"在机身开启独立热点和 AI 语音。初次使用建议先设置专用 Wi-Fi。"):
             !l.pin.isEmpty()?"两端一致时，在相机上选「配对码一致，允许连接」。":
-            "长按 LVF 说话，松开发送，最长 12 秒。可切到后台，结束后请断开。");
+            "短按 LVF 测光，长按说话，松开发送。单次最长 12 秒。");
         if(l.assistant.isEmpty())resetAssistant();else aiState.setText(l.assistant);
         show(question,l.question);show(answer,l.answer);
         if(lastClip!=l.clips){lastClip=l.clips;updateClip();}
     }
     void startLink(boolean test){
         if(link==null||link.online)return;
+        if(Build.VERSION.SDK_INT>=29&&!ap.getBoolean("direct",false)&&!uiPrefs.getBoolean("manual",false)){
+            new AlertDialog.Builder(this).setTitle("选择相机连接方式")
+                .setMessage("推荐专用 Wi-Fi，减少相机热点占用默认网络的机会。若已在系统 WLAN 连接相机，可继续手动连接。")
+                .setPositiveButton("设置专用 Wi-Fi",(d,w)->setupWifi())
+                .setNegativeButton("继续手动连接",(d,w)->{uiPrefs.edit().putBoolean("manual",true).apply();startLink(test);}).show();
+            return;
+        }
         if(ap.getBoolean("direct",false)&&Build.VERSION.SDK_INT>=29){
             boolean modern=Build.VERSION.SDK_INT>=33;
             String perm=modern?Manifest.permission.NEARBY_WIFI_DEVICES:Manifest.permission.ACCESS_FINE_LOCATION;
@@ -248,7 +516,8 @@ public final class Main extends Activity {
             }
         }
         controls(false);
-        Intent i=new Intent(this,LinkService.class).putExtra("test",test);
+        Intent i=new Intent(this,LinkService.class).putExtra("test",test)
+            .putExtra("field",test&&fieldRequested).putExtra("log",logSession.isChecked());
         try{
             if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
         }catch(RuntimeException e){controls(true);toast("无法启动连接服务");}
@@ -274,10 +543,18 @@ public final class Main extends Activity {
     }
     protected void onActivityResult(int r,int result,Intent data){
         super.onActivityResult(r,result,data);
-        if(r!=7||result!=RESULT_OK||data==null||data.getData()==null)return;
+        if((r!=7&&r!=8)||result!=RESULT_OK||data==null||data.getData()==null)return;
+        File source=r==8?FieldLog.path(this):last;
         new Thread(()->{
-            try(InputStream in=new FileInputStream(last); OutputStream out=getContentResolver().openOutputStream(data.getData())){
-                byte[] b=new byte[16384];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+            try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                if(out==null)throw new IOException();
+                File[] parts=r==8?new File[]{new File(source.getPath()+".1"),source}:new File[]{source};
+                for(File part:parts){
+                    if(!part.exists()&&!part.equals(source))continue;
+                    try(InputStream in=new FileInputStream(part)){
+                        byte[] b=new byte[16384];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
+                    }
+                }
             }catch(Exception e){runOnUiThread(()->toast("导出失败"));return;}
             runOnUiThread(()->toast("已导出"));
         }).start();

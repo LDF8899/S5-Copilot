@@ -23,6 +23,9 @@ public final class Receiver {
     public interface Events {
         void event(String state, int size);
         void saved(File file, int id, int bytes);
+        default void sample(String json) throws IOException {throw new IOException("未开启采样");}
+        default void meter(String json,boolean automatic) throws IOException {throw new IOException("未启用测光");}
+        default void snapshot(String json,int id,int bytes){}
     }
     public interface Assistant {
         Reply ask(File wav, String context) throws IOException;
@@ -67,12 +70,20 @@ public final class Receiver {
         receive(sock,directory,code,events,null);
     }
     public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant) throws IOException {
+        receive(sock,directory,code,events,assistant,false);
+    }
+    public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean field) throws IOException {
+        receive(sock,directory,code,events,assistant,field,false,false);
+    }
+    public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean field,boolean meter,boolean automatic) throws IOException {
+        if((automatic&&!meter)||(meter&&(field||assistant==null)))throw new IOException("测光模式错误");
         if(!code.matches("[0-9]{6}")) throw new IOException("配对码错误");
+        if(field&&assistant==null)throw new IOException("需要本地测试模式");
         sock.setTcpNoDelay(true);
         sock.setSoTimeout(65000);
         DataInputStream in=new DataInputStream(new BufferedInputStream(sock.getInputStream()));
         OutputStream out=sock.getOutputStream();
-        put(out,(assistant==null?"S5A3":"S5Q3")+code);
+        put(out,(meter?(automatic?"S5L3":"S5M3"):field?"S5T3":assistant==null?"S5A3":"S5Q3")+code);
         events.event("check",0);
         if(!(assistant==null?"RDY1":"RDY2").equals(word(in))) throw new IOException("相机未确认");
         sock.setSoTimeout(30000);
@@ -82,11 +93,22 @@ public final class Receiver {
         byte[] buf=new byte[8192];
         while(true) {
             String tag=word(in);
-            if("PING".equals(tag)) { put(out,"PONG");continue; }
-            if("CTX1".equals(tag)) {
+            if("PING".equals(tag)) { put(out,"PONG");events.event("ping",0);continue; }
+            if("CTX1".equals(tag)||"SMP1".equals(tag)||"DIA1".equals(tag)) {
                 int n=Integer.reverseBytes(in.readInt());
-                if(n<0 || n>2048) throw new IOException("相机数据长度异常");
+                if(n<2 || n>2048 || !context.isEmpty()) throw new IOException("相机数据长度异常");
                 byte[] raw=new byte[n]; in.readFully(raw);
+                if("DIA1".equals(tag)){
+                    if(!automatic)throw new IOException("未启用自动诊断");
+                    events.meter(new String(raw,StandardCharsets.UTF_8),true);continue;
+                }
+                if(meter&&"SMP1".equals(tag)){
+                    events.meter(new String(raw,StandardCharsets.UTF_8),false);put(out,"OKAY");continue;
+                }
+                if("SMP1".equals(tag)){
+                    if(!field)throw new IOException("未开启采样");
+                    events.sample(new String(raw,StandardCharsets.UTF_8));put(out,"OKAY");continue;
+                }
                 context=new String(raw, StandardCharsets.UTF_8);
                 continue;
             }
@@ -111,6 +133,7 @@ public final class Receiver {
                 commit(tmp,target);
                 previous=id;
                 events.saved(target,id,bytes);
+                events.snapshot(context,id,bytes);
                 if(assistant==null) {put(out,"OKAY");context="";continue;}
                 put(out,"ASK2");
                 Reply answer=assistant.ask(target,context);
@@ -120,11 +143,13 @@ public final class Receiver {
                 frame.put((answer.error?"ERR2":"ANS2").getBytes(StandardCharsets.US_ASCII));
                 frame.putInt(id).putShort((short)body.length).put(body);
                 out.write(frame.array());out.flush();
+                events.event("reply",body.length);
                 String decision=word(in);
                 if(!"DONE".equals(decision)&&!"SAY2".equals(decision))throw new IOException("回答未确认");
                 assistant.delivered(answer);
                 if("SAY2".equals(decision)){
                     byte[] pcm=answer.error?new byte[0]:assistant.speech(new String(body,StandardCharsets.UTF_8));
+                    events.event("speech",pcm.length);
                     int pos=0;
                     for(int part=0;;part++){
                         int length=part>=8?0:SpeechAudio.part(pcm,pos,part);
@@ -138,6 +163,7 @@ public final class Receiver {
                         pos=SpeechAudio.afterPause(pcm,pos+length);
                     }
                 }
+                events.event("complete",0);
             } finally { if(tmp.exists()) tmp.delete(); }
         }
     }
