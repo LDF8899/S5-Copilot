@@ -1,4 +1,4 @@
-"""Run fixture checks against the release APK on an attached phone via adb."""
+"""Run offline fixture checks against the matching build.ps1 -Dev APK via adb."""
 import os, contextlib, pathlib, subprocess as sp, tempfile, uuid
 base=pathlib.Path(__file__).resolve().parents[1]
 sdk=pathlib.Path(os.environ.get("ANDROID_HOME","D:/Android/sdk"))
@@ -17,6 +17,6 @@ with tempfile.TemporaryDirectory() as d,contextlib.ExitStack() as stack:
     stack.callback(sp.call,[adb,"shell","rmdir",folder])
     stack.callback(sp.call,[adb,"shell","rm","-f",folder+"/test.zip",folder+"/test.apk",folder+"/dummy.wav"])
     check([adb,"push",dex,folder+"/test.zip"])
-    check([adb,"push",str(base/"dist/S5Voice.apk"),folder+"/test.apk"])
+    check([adb,"push",str(base.parents[1]/"build/S5Voice-dev.apk"),folder+"/test.apk"])
     check([adb,"shell","chmod","444",folder+"/test.zip",folder+"/test.apk"])
     check([adb,"shell","CLASSPATH="+folder+"/test.zip:"+folder+"/test.apk","app_process","/system/bin","cn.s5.voice.ApiTest",folder])

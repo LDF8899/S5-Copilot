@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <errno.h>
 #include <sys/mman.h>
 #include "../plugins/aimic.c"
 #define W(addr) (*(volatile uint32_t *)(uintptr_t)(addr))
@@ -133,11 +134,62 @@ static void record(unsigned n,int timeout){
  } else assert(phase==READY&&!allocs&&!visible);
 }
 int main(void){
- uintptr_t map[]={VA_HW_RUN_FLAG,VA_CB_SLOT,VA_REC_FLAG,VA_REC_STATE,VA_CFG_ACTIVE};
- for(int i=0;i<5;i++){
+ uintptr_t map[]={VA_HW_RUN_FLAG,VA_CB_SLOT,VA_REC_FLAG,VA_REC_STATE,VA_CFG_ACTIVE,
+  VA_ACT_AE,VA_SL_AE,VA_ISO_BASE,VA_USER_ISO,VA_PHOTO_STYLE,VA_FOCUS_DIST,
+  VA_LENS_MOUNTED,VA_ZONE_PTR,VA_OSD_SCREEN_ID,VA_LIVE_FPS,VA_VIDEO_FLAG,
+  VA_EXP_PROG,VA_METER_MODE,VA_SHOOT_SETTINGS,VA_LENS_TABLE,VA_AF_BOX_BASE,
+  VA_AF_STATUS,0x0B440000u,0x0B450000u};
+ for(unsigned i=0;i<sizeof(map)/sizeof(map[0]);i++){
   void *p=(void*)(map[i]&~(uintptr_t)4095);
-  assert(mmap(p,4096,PROT_READ|PROT_WRITE,MAP_FIXED_NOREPLACE|MAP_ANONYMOUS|MAP_PRIVATE,-1,0)==p);
+  void *r=mmap(p,4096,PROT_READ|PROT_WRITE,MAP_FIXED_NOREPLACE|MAP_ANONYMOUS|MAP_PRIVATE,-1,0);
+  assert(r==p || (r==MAP_FAILED && errno==EEXIST));
  }
+ /* Realistic MC801 values: F3.5 / 1/120 s / ISO 400 / 1.00 m focus. */
+ *(volatile uint16_t *)(uintptr_t)(VA_ACT_AE+0u)=946;
+ *(volatile uint16_t *)(uintptr_t)(VA_ACT_AE+4u)=1769;
+ *(volatile uint16_t *)(uintptr_t)(VA_ACT_AE+6u)=768;
+ *(volatile uint16_t *)(uintptr_t)(VA_SL_AE+0u)=1769;
+ *(volatile uint16_t *)(uintptr_t)(VA_SL_AE+8u)=946;
+ *(volatile uint16_t *)(uintptr_t)(VA_SL_AE+0x36u)=768;
+ *(volatile uint16_t *)(uintptr_t)(VA_SL_AE+0x12u)=0;
+ *(volatile uint16_t *)(uintptr_t)VA_ISO_BASE=256;
+ *(volatile uint8_t *)(uintptr_t)VA_USER_ISO=0;
+ *(volatile uint8_t *)(uintptr_t)VA_PHOTO_STYLE=0;
+ *(volatile uint32_t *)(uintptr_t)VA_FOCUS_DIST=1005;
+ *(volatile uint8_t *)(uintptr_t)VA_LENS_MOUNTED=1;
+ *(volatile uint16_t *)(uintptr_t)VA_OSD_SCREEN_ID=0x1001;
+ *(volatile uint16_t *)(uintptr_t)VA_LIVE_FPS=60;
+ *(volatile uint32_t *)(uintptr_t)VA_ZONE_PTR=0x0B440000u;
+ for(unsigned i=0;i<144;i++)
+  *(volatile uint32_t *)(uintptr_t)(0x0B440000u+i*4u)=(uint32_t)((i*436u)%59000u);
+ /* Additional exposure / lens / focus / WB telemetry mocks. */
+ *(volatile uint8_t *)(uintptr_t)VA_EXP_PROG=0x10;          /* A mode */
+ *(volatile uint8_t *)(uintptr_t)VA_METER_MODE=2;           /* multi */
+ *(volatile uint8_t *)(uintptr_t)VA_FOCUS_MODE=4;
+ *(volatile uint8_t *)(uintptr_t)VA_FOCUS_FLAG=1;           /* -> AF-S */
+ *(volatile uint8_t *)(uintptr_t)VA_AF_AREA_MODE=2;         /* 225-area */
+ *(volatile uint32_t *)(uintptr_t)VA_AF_FRAME_W=960;        /* 40% x, 40% y, 20%x25% box */
+ *(volatile uint32_t *)(uintptr_t)VA_AF_FRAME_H=640;
+ *(volatile uint16_t *)(uintptr_t)VA_AF_BOX_X=384;
+ *(volatile uint16_t *)(uintptr_t)VA_AF_BOX_Y=256;
+ *(volatile uint16_t *)(uintptr_t)VA_AF_BOX_W=192;
+ *(volatile uint16_t *)(uintptr_t)VA_AF_BOX_H=160;
+ *(volatile uint16_t *)(uintptr_t)VA_AF_STATUS=0x82;        /* done + hysteresis */
+ *(volatile uint8_t *)(uintptr_t)VA_WB_MODE=12;
+ *(volatile uint8_t *)(uintptr_t)VA_WB_SUB=6;
+ *(volatile uint8_t *)(uintptr_t)VA_WB_SHIFT_AB=(uint8_t)-1;
+ *(volatile uint8_t *)(uintptr_t)VA_WB_SHIFT_GM=2;
+ *(volatile uint16_t *)(uintptr_t)VA_FOCAL_MM=35;
+ *(volatile uint16_t *)(uintptr_t)VA_FOCAL_MIN_MM=20;
+ *(volatile uint16_t *)(uintptr_t)VA_FOCAL_MAX_MM=60;
+ *(volatile uint16_t *)(uintptr_t)VA_MAX_APERTURE_AV=946;
+ *(volatile uint32_t *)(uintptr_t)VA_LIVE_ISO_NUM=400;
+ *(volatile uint32_t *)(uintptr_t)VA_LIVE_TV_CODE=1200;
+ *(volatile uint16_t *)(uintptr_t)VA_AE_DEVIATION=(uint16_t)(int16_t)64;
+ *(volatile uint32_t *)(uintptr_t)(VA_LENS_TABLE+8u)=0x0B450000u;
+ { const char ln[]="LUMIX S 20-60/F3.5-5.6";
+   for(unsigned i=0;i<sizeof(ln);i++)
+    *(volatile uint8_t *)(uintptr_t)(0x0B450000u+7u+i)=(uint8_t)ln[i]; }
  uint32_t slot[]={25,0x06B9AE80u,0,0x06DEF500u,0,0x4680u,0,0};
  sound25=slot;play_sound=play_mock;cancel_sound=cancel_mock;set_read(NULL,1);
  const S5SysSvc os={.struct_size=sizeof(os),.dcache_clean=clean,.dcache_clean_inv=cache,.tick_ms=now,.log_str=logtext,.log_is_enabled=yes};
@@ -146,6 +198,13 @@ int main(void){
  const S5KeySvc ks={.is_live_shooting_view=yes};
  const S5NetSvc ns={.tcp_send=send_bytes,.tcp_close=close_conn,.get_status=status_ok};
  sys=&os;ui=&screen;heap=&mm;key=&ks;net=&ns;
+ /* A valid first word must not authorize a read past the bank boundary. */
+ assert(!is_dram_ptr(0x3FEFFFFCu)&&!is_dram_ptr(0xBFEFFFFCu)&&!is_dram_ptr(0xFFEFFFFCu));
+ W(VA_ZONE_PTR)=0x0DFFFFFCu;
+ build_context();
+ assert(strstr((char *)ctx_frame+8,"\"z\":\"\""));
+ W(VA_ZONE_PTR)=0x0B440000u;
+ ctx_total=0;
  init_fn=init_mock;start_fn=start_mock;stop_fn=stop_mock;
  enabled=1;listener=1;peer=-1;
  assert(press(S5_KEY_EV_PRESS)==S5_KEY_PASS);

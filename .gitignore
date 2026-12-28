@@ -3,6 +3,13 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/ROADMAP.md
+!/assets/
+/assets/*
+!/assets/lumi/
+/assets/lumi/*
+!/assets/lumi/concept-01.png
+!/assets/lumi/viewfinder.gif
 !/开发环境.md
 !/S5-AI-feasibility.md
 !/dev/

@@ -25,7 +25,7 @@ public final class Receiver {
         void saved(File file, int id, int bytes);
     }
     public interface Assistant {
-        Reply ask(File wav) throws IOException;
+        Reply ask(File wav, String context) throws IOException;
         void delivered(Reply reply);
         byte[] speech(String text) throws IOException;
     }
@@ -72,16 +72,24 @@ public final class Receiver {
         sock.setSoTimeout(65000);
         DataInputStream in=new DataInputStream(new BufferedInputStream(sock.getInputStream()));
         OutputStream out=sock.getOutputStream();
-        put(out,(assistant==null?"S5AI":"S5Q2")+code);
+        put(out,(assistant==null?"S5A3":"S5Q3")+code);
         events.event("check",0);
         if(!(assistant==null?"RDY1":"RDY2").equals(word(in))) throw new IOException("相机未确认");
         sock.setSoTimeout(30000);
         events.event("ready",0);
         int previous=0;
+        String context="";
         byte[] buf=new byte[8192];
         while(true) {
             String tag=word(in);
             if("PING".equals(tag)) { put(out,"PONG");continue; }
+            if("CTX1".equals(tag)) {
+                int n=Integer.reverseBytes(in.readInt());
+                if(n<0 || n>2048) throw new IOException("相机数据长度异常");
+                byte[] raw=new byte[n]; in.readFully(raw);
+                context=new String(raw, StandardCharsets.UTF_8);
+                continue;
+            }
             if(!"S5V1".equals(tag)) throw new IOException("传输格式错误");
             int id=Integer.reverseBytes(in.readInt()), bytes=Integer.reverseBytes(in.readInt());
             if(id==previous || bytes<32*512 || bytes>1152000 || bytes%512!=0)
@@ -103,9 +111,10 @@ public final class Receiver {
                 commit(tmp,target);
                 previous=id;
                 events.saved(target,id,bytes);
-                if(assistant==null) {put(out,"OKAY");continue;}
+                if(assistant==null) {put(out,"OKAY");context="";continue;}
                 put(out,"ASK2");
-                Reply answer=assistant.ask(target);
+                Reply answer=assistant.ask(target,context);
+                context="";
                 byte[] body=display(answer.text);
                 ByteBuffer frame=ByteBuffer.allocate(10+body.length).order(ByteOrder.LITTLE_ENDIAN);
                 frame.put((answer.error?"ERR2":"ANS2").getBytes(StandardCharsets.US_ASCII));

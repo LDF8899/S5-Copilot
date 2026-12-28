@@ -151,8 +151,8 @@ public final class LinkService extends Service {
     }
     Receiver.Assistant localDemo(int gen){
         return new Receiver.Assistant(){
-            public Receiver.Reply ask(File f){
-                String s="本地测试，语音已收到。";
+            public Receiver.Reply ask(File f,String context){
+                String s=context==null||context.isEmpty()?"本地测试，语音已收到。":"本地测试，语音和相机数据已收到。";
                 update(gen,"仅本地测试","",s);
                 return new Receiver.Reply(false,s);
             }

@@ -33,7 +33,21 @@ public class Client {
                         if(out.length!=691200)throw new AssertionError();
                         return out;
                     }
-                    public Receiver.Reply ask(File file){
+                    public Receiver.Reply ask(File file,String context){
+                        if(!context.contains("\"av\":946")||!context.contains("\"tv\":1769")||
+                           !context.contains("\"sv\":768")||!context.contains("\"ib\":256")||
+                           !context.contains("\"fps\":60")||!context.contains("\"st\":0")||
+                           !context.contains("\"prog\":16")||!context.contains("\"mm\":2")||
+                           !context.contains("\"fm\":4")||!context.contains("\"af\":2")||
+                           !context.contains("\"afx\":102")||!context.contains("\"afy\":102")||
+                           !context.contains("\"afw\":51")||!context.contains("\"afh\":64")||
+                           !context.contains("\"afst\":130")||
+                           !context.contains("\"focal\":35")||!context.contains("\"isox\":400")||
+                           !context.contains("\"aedev\":64")||
+                           !context.contains("\"lensn\":\"LUMIX S 20-60/F3.5-5.6\"")||
+                           context.length()<800)
+                            throw new AssertionError("missing camera context: "+context);
+                        System.out.println("PASS camera context received ("+context.length()+" bytes)");
                         if(clips==2)return new Receiver.Reply(true,"网络暂不可用");
                         StringBuilder b=new StringBuilder("建议\n  快门 1/250 秒。");
                         for(int i=0;i<100;i++)b.append('光');

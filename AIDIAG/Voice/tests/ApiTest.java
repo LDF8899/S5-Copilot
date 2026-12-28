@@ -20,11 +20,13 @@ public class ApiTest {
             check(Arrays.equals(wav,Arrays.copyOfRange(body,header.length(),header.length()+wav.length)));
         }finally{f.delete();}
         String q=DeepSeek.parse(DeepSeek.bytes("{\"text\":\"上海明天天气？\",\"duration_ms\":900}"),true);
-        JSONObject req=new JSONObject(str(DeepSeek.chat(q)));
+        JSONObject req=new JSONObject(str(DeepSeek.chat(q,"")));
         check("deepseek-flash".equals(req.getString("model")));
         check("deepseek_web_search".equals(req.getJSONArray("tools").getJSONObject(0).getString("type")));
         check(q.equals(req.getJSONArray("messages").getJSONObject(1).getString("content")));
-        check(!new JSONObject(str(DeepSeek.chat("怎么拍人像"))).has("tools"));
+        JSONObject shot=new JSONObject(str(DeepSeek.chat("怎么拍人像","{\"st\":10,\"fps\":25}")));
+        check(!shot.has("tools"));
+        check(shot.getJSONArray("messages").getJSONObject(1).getString("content").contains("V-Log"));
         String a=DeepSeek.parse(DeepSeek.bytes("{\"choices\":[{\"message\":{\"content\":\" **逆光**\\n建议补光。\"}}]}"),false);
         check("逆光 建议补光。".equals(str(Receiver.display(a))));
         try{DeepSeek.parse(DeepSeek.bytes("{\"text\":\"\"}"),true);throw new AssertionError();}catch(DeepSeek.Problem ok){}

@@ -22,6 +22,46 @@
 #define VA_MMIO_PAGE        0x7C1407D0u /* read by IRQ only; never poll from task */
 #define VA_REC_FLAG         0x0B3939D8u /* same as AIDIAG v1 / cinhud */
 #define VA_VIDEO_FLAG       0x0B397588u /* bit 2 = video mode */
+/* Live exposure / lens / 144-zone brightness telemetry (MC801 V2.90). */
+#define VA_ACT_AE           0x08B44746u /* +0 act_av, +4 act_tv, +6 act_sv (s16 Q8 APEX) */
+#define VA_SL_AE            0x08B44272u /* +0 sl_tv, +8 sl_av, +0x12 out6, +0x36 sl_sv */
+#define VA_ISO_BASE         0x08B44242u /* s16 absolute Sv at ISO 100 */
+#define VA_USER_ISO         0x08CC4B6Au /* u8: 0 = Auto ISO */
+#define VA_PHOTO_STYLE      0x08CC1864u /* u8 */
+#define VA_FOCUS_DIST       0x08B46B54u /* u32 mm */
+#define VA_LENS_MOUNTED     0x090C66D4u /* u8 */
+#define VA_ZONE_PTR         0x08B44718u /* u32* -> live u32[144] 12x12 luminance */
+#define VA_OSD_SCREEN_ID    0x0B392E98u /* u16: 0x1001 = LiveView */
+#define VA_LIVE_FPS         0x08B44240u /* u16 (adjacent +2 is VA_ISO_BASE) */
+/* Additional live shooting telemetry (MC801 V2.90, verified in 03_program). */
+#define VA_EXP_PROG         0x090C694Cu /* u8: 0x10=A, 0x11=S, 0x12=M, else P/auto */
+#define VA_METER_MODE       0x090C7144u /* u8: 0=spot 2=multi 3=highlight else center */
+#define VA_SHOOT_SETTINGS   0x090C9408u /* active shooting/WB/focus block */
+#define VA_WB_MODE          (VA_SHOOT_SETTINGS+0x4Bu)
+#define VA_WB_SUB           (VA_SHOOT_SETTINGS+0x4Cu)
+#define VA_FOCUS_MODE       (VA_SHOOT_SETTINGS+0x67u)
+#define VA_FOCUS_FLAG       (VA_SHOOT_SETTINGS+0x62u)
+#define VA_AF_AREA_MODE     (VA_SHOOT_SETTINGS+0x6Du)
+#define VA_WB_SHIFT_AB      0x08B443E6u /* s8 applied WB shift A-B */
+#define VA_WB_SHIFT_GM      0x08B443E7u /* s8 applied WB shift G-M */
+#define VA_LENS_STRUCT      0x090C5D30u
+#define VA_FOCAL_MM         (VA_LENS_STRUCT+0x9D0u) /* u16 mm */
+#define VA_FOCAL_MIN_MM     (VA_LENS_STRUCT+0xA82u) /* u16 mm */
+#define VA_FOCAL_MAX_MM     (VA_LENS_STRUCT+0xA80u) /* u16 mm */
+#define VA_MAX_APERTURE_AV  (VA_LENS_STRUCT+0x994u) /* u16 wide-open Av */
+#define VA_LENS_TABLE       0x08E21ED8u /* ptr table; +8 -> ROM; +0x07 lens name[60] */
+#define VA_LIVE_ISO_NUM     0x08B446F8u /* u32 direct numeric ISO */
+#define VA_LIVE_TV_CODE     0x08B44318u /* u32 encoded live shutter */
+#define VA_AE_DEVIATION     0x08B44266u /* s16 1/256 EV target_bv-measured_bv */
+#define VA_FN_EV_DECODE     0x064A4F34u /* int16_t f(0x090C9408): combined EV bias */
+#define VA_AF_BOX_BASE      0x090C7A60u /* active AF box pixel rect + frame size */
+#define VA_AF_FRAME_W       (VA_AF_BOX_BASE+0x00u) /* u32 */
+#define VA_AF_FRAME_H       (VA_AF_BOX_BASE+0x04u) /* u32 */
+#define VA_AF_BOX_X         (VA_AF_BOX_BASE+0x08u) /* u16 */
+#define VA_AF_BOX_Y         (VA_AF_BOX_BASE+0x0Au) /* u16 */
+#define VA_AF_BOX_W         (VA_AF_BOX_BASE+0x0Cu) /* u16 */
+#define VA_AF_BOX_H         (VA_AF_BOX_BASE+0x0Eu) /* u16 */
+#define VA_AF_STATUS        0x08B2638Cu /* u16 AF engine status bits */
 
 typedef void     (*rec_init_fn)(uint32_t SampleFreq, uint32_t BitDepth,
                                 uint32_t FilMode, uint32_t FadeIn);
@@ -44,6 +84,16 @@ static void num(Text *t, uint32_t x) {
 }
 static int rec_flag(void) {
     return *(volatile const uint8_t *)(uintptr_t)VA_REC_FLAG;
+}
+/* Host tests map the same pages and fill realistic values. */
+static uint8_t hw_rd8(uint32_t addr) {
+    return *(const volatile uint8_t *)(uintptr_t)addr;
+}
+static uint16_t hw_rd16(uint32_t addr) {
+    return *(const volatile uint16_t *)(uintptr_t)addr;
+}
+static uint32_t hw_rd32(uint32_t addr) {
+    return *(const volatile uint32_t *)(uintptr_t)addr;
 }
 static uint32_t cfg_flags(void) {
     const volatile uint8_t *c = (const volatile uint8_t *)(uintptr_t)VA_CFG_ACTIVE;
@@ -79,10 +129,12 @@ static volatile unsigned count, irq_bad;
 static volatile unsigned first_page, irq_seen, streak, preview[3], bad_at, bad_off;
 static uint8_t *ring, *voice;
 static volatile int held, trigger, aborting;
-static int owned, fault, closing, enabled, acked, listen_failed;
+static int owned, fault, closing, enabled, acked, listen_failed, want_ctx;
 static uint32_t seen, last_page_ms;
 static uint32_t started, since, progress, consumed, packets, sent, token, last_ping;
 static uint8_t rx[10], header[12];
+static uint8_t ctx_frame[1536];
+static unsigned ctx_total, ctx_sent;
 static unsigned rxn;
 static int ping;
 static char code[7];
@@ -206,7 +258,8 @@ static void disconnect(void) {
     restore_sound(1);
     int old=peer;
     ai=overlay=body_n=expected=line_count=0;
-    peer=-1; held=trigger=aborting=closing=ping=acked=0;
+    peer=-1; held=trigger=aborting=closing=ping=acked=want_ctx=0;
+    ctx_total=ctx_sent=0;
     phase_set(NONE);
     if (old>=0) net->tcp_close(old);
     halt(); data_free();
@@ -258,6 +311,150 @@ static int drain(void) {
 static void le32(uint8_t *p,uint32_t v) {
     for(unsigned i=0;i<4;i++) p[i]=(uint8_t)(v>>(8*i));
 }
+static void snum(Text *t,int32_t v) {
+    if(v<0){put(t,"-");num(t,(uint32_t)(-v));}
+    else num(t,(uint32_t)v);
+}
+static void hex16(Text *t,uint32_t v) {
+    static const char hx[]="0123456789abcdef";
+    char s[5];
+    s[0]=hx[(v>>12)&15u];s[1]=hx[(v>>8)&15u];
+    s[2]=hx[(v>>4)&15u];s[3]=hx[v&15u];s[4]=0;
+    put(t,s);
+}
+static int is_dram_ptr(uint32_t p) {
+    if((p&3u)!=0u) return 0;
+    /* Include the complete cache maintenance span, even near a bank end. */
+    if(p>=0x06000000u && p<=0x3FF00000u-103u) return 1;
+    if(p>=0x86000000u && p<=0xBFF00000u-103u) return 1;
+    if(p>=0xC0000000u && p<=0xFFF00000u-103u) return 1;
+    return 0;
+}
+static void put_lens_name(Text *t) {
+    uint32_t rom=hw_rd32(VA_LENS_TABLE+8u);
+    if(!is_dram_ptr(rom)) return;
+#ifndef S5_HOST_TEST
+    sys->dcache_clean_inv((rom+7u)&~31u,96u);
+#endif
+    char name[48];
+    unsigned n=0;
+    for(unsigned i=0;i<44u;i++) {
+        uint8_t c=hw_rd8(rom+7u+i);
+        if(!c) break;
+        if(c<0x20u||c>0x7Eu||c=='"'||c=='\\') c=' ';
+        name[n++]=(char)c;
+    }
+    while(n && name[n-1u]==' ') n--;
+    unsigned s=0;
+    while(s<n && name[s]==' ') s++;
+    if(s<n) { name[n]=0; put(t,name+s); }
+}
+/* Append one CTX1 frame: tag[4] + LE32 payload length + compact JSON.
+ * The 144-zone array is the camera's live 12x12 luminance evaluation; its
+ * orientation is not calibrated yet and the phone prompt says so. */
+static void build_context(void) {
+    uint8_t *body=ctx_frame+8;
+    Text t={(char *)body,(uint32_t)(sizeof(ctx_frame)-8u)};
+#ifndef S5_HOST_TEST
+    /* AE/zone values are refreshed by other tasks; drop stale local lines. */
+    sys->dcache_clean_inv(0x08B44100u,0x800u);
+    sys->dcache_clean_inv(0x08B46B00u,0x80u);
+    sys->dcache_clean_inv(0x08CC1800u,0x80u);
+    sys->dcache_clean_inv(0x08CC4B00u,0x80u);
+    sys->dcache_clean_inv(0x090C6600u,0x200u);
+    sys->dcache_clean_inv(0x090C6940u,0x40u);
+    sys->dcache_clean_inv(0x090C7100u,0x80u);
+    sys->dcache_clean_inv(0x090C9400u,0x100u);
+    sys->dcache_clean_inv(0x090C7A60u,0x20u);
+    sys->dcache_clean_inv(0x08B26380u,0x20u);
+    sys->dcache_clean_inv(0x08E21EC0u,0x40u);
+    sys->dcache_clean_inv(0x0B392E80u,0x40u);
+    sys->dcache_clean_inv(0x0B393980u,0x80u);
+    sys->dcache_clean_inv(0x0B397580u,0x40u);
+#endif
+    int16_t av=(int16_t)hw_rd16(VA_ACT_AE+0u);
+    int16_t tv=(int16_t)hw_rd16(VA_ACT_AE+4u);
+    int16_t sv=(int16_t)hw_rd16(VA_ACT_AE+6u);
+    int16_t stv=(int16_t)hw_rd16(VA_SL_AE+0u);
+    int16_t sav=(int16_t)hw_rd16(VA_SL_AE+8u);
+    int16_t ssv=(int16_t)hw_rd16(VA_SL_AE+0x36u);
+    uint16_t out6=hw_rd16(VA_SL_AE+0x12u);
+    int16_t ib=(int16_t)hw_rd16(VA_ISO_BASE);
+    uint32_t zp=hw_rd32(VA_ZONE_PTR);
+    const volatile uint32_t *z=0;
+    if(zp && !(zp&3u) &&
+       ((zp>=0x08000000u && zp<=0x0E000000u-576u)||(zp>=0x88000000u && zp<=0x90000000u-576u))) {
+#ifndef S5_HOST_TEST
+        sys->dcache_clean_inv(zp,576u);
+#endif
+        z=(const volatile uint32_t *)(uintptr_t)zp;
+    }
+    uint32_t af_fw=hw_rd32(VA_AF_FRAME_W), af_fh=hw_rd32(VA_AF_FRAME_H);
+    uint32_t afx=0,afy=0,afw=0,afh=0;
+    if(af_fw) {
+        afx=((uint32_t)hw_rd16(VA_AF_BOX_X)<<8)/af_fw;
+        afw=((uint32_t)hw_rd16(VA_AF_BOX_W)<<8)/af_fw;
+    }
+    if(af_fh) {
+        afy=((uint32_t)hw_rd16(VA_AF_BOX_Y)<<8)/af_fh;
+        afh=((uint32_t)hw_rd16(VA_AF_BOX_H)<<8)/af_fh;
+    }
+    ctx_frame[0]='C';ctx_frame[1]='T';ctx_frame[2]='X';ctx_frame[3]='1';
+    put(&t,"{\"av\":");snum(&t,av);
+    put(&t,",\"tv\":");snum(&t,tv);
+    put(&t,",\"sv\":");snum(&t,sv);
+    put(&t,",\"sav\":");snum(&t,sav);
+    put(&t,",\"stv\":");snum(&t,stv);
+    put(&t,",\"ssv\":");snum(&t,ssv);
+    put(&t,",\"ib\":");snum(&t,ib);
+    put(&t,",\"uiso\":");num(&t,hw_rd8(VA_USER_ISO));
+    put(&t,",\"st\":");num(&t,hw_rd8(VA_PHOTO_STYLE));
+    put(&t,",\"foc\":");num(&t,hw_rd32(VA_FOCUS_DIST));
+    put(&t,",\"lens\":");num(&t,hw_rd8(VA_LENS_MOUNTED));
+    put(&t,",\"vid\":");num(&t,hw_rd8(VA_VIDEO_FLAG));
+    put(&t,",\"rec\":");num(&t,hw_rd8(VA_REC_FLAG));
+    put(&t,",\"scr\":");num(&t,hw_rd16(VA_OSD_SCREEN_ID));
+    put(&t,",\"fps\":");num(&t,hw_rd16(VA_LIVE_FPS));
+    put(&t,",\"out6\":");num(&t,out6);
+    put(&t,",\"prog\":");num(&t,hw_rd8(VA_EXP_PROG));
+    put(&t,",\"mm\":");num(&t,hw_rd8(VA_METER_MODE));
+    put(&t,",\"fm\":");num(&t,hw_rd8(VA_FOCUS_MODE));
+    put(&t,",\"fmf\":");num(&t,hw_rd8(VA_FOCUS_FLAG));
+    put(&t,",\"af\":");num(&t,hw_rd8(VA_AF_AREA_MODE));
+    put(&t,",\"afx\":");num(&t,afx);
+    put(&t,",\"afy\":");num(&t,afy);
+    put(&t,",\"afw\":");num(&t,afw);
+    put(&t,",\"afh\":");num(&t,afh);
+    put(&t,",\"afst\":");num(&t,hw_rd16(VA_AF_STATUS));
+    put(&t,",\"wm\":");num(&t,hw_rd8(VA_WB_MODE));
+    put(&t,",\"ws\":");num(&t,hw_rd8(VA_WB_SUB));
+    put(&t,",\"wba\":");snum(&t,(int8_t)hw_rd8(VA_WB_SHIFT_AB));
+    put(&t,",\"wbg\":");snum(&t,(int8_t)hw_rd8(VA_WB_SHIFT_GM));
+    put(&t,",\"focal\":");num(&t,hw_rd16(VA_FOCAL_MM));
+    put(&t,",\"fmin\":");num(&t,hw_rd16(VA_FOCAL_MIN_MM));
+    put(&t,",\"fmax\":");num(&t,hw_rd16(VA_FOCAL_MAX_MM));
+    put(&t,",\"maxap\":");num(&t,hw_rd16(VA_MAX_APERTURE_AV));
+    put(&t,",\"isox\":");num(&t,hw_rd32(VA_LIVE_ISO_NUM));
+    put(&t,",\"tvx\":");num(&t,hw_rd32(VA_LIVE_TV_CODE));
+    put(&t,",\"aedev\":");snum(&t,(int16_t)hw_rd16(VA_AE_DEVIATION));
+#ifndef S5_HOST_TEST
+    int16_t ev=((int16_t (*)(uint32_t))(uintptr_t)(VA_FN_EV_DECODE|1u))((uint32_t)VA_SHOOT_SETTINGS);
+    put(&t,",\"ev\":");snum(&t,ev);
+#else
+    put(&t,",\"ev\":0");
+#endif
+    put(&t,",\"lensn\":\"");put_lens_name(&t);put(&t,"\"");
+    put(&t,",\"z\":\"");
+    if(z) for(unsigned i=0;i<144u;i++) {
+        uint32_t v=z[i];
+        if(v>0xFFFFu)v=0xFFFFu;
+        hex16(&t,v);
+    }
+    put(&t,"\"}");
+    le32(ctx_frame+4,(uint32_t)((char *)t.p-(char *)body));
+    ctx_total=(unsigned)((char *)t.p-(char *)ctx_frame);
+    ctx_sent=0;
+}
 static void finish_talk(int cancel) {
     int pressed=held;
     held=trigger=0;
@@ -275,6 +472,8 @@ static void finish_talk(int cancel) {
     packets=consumed;
     header[0]='S';header[1]='5';header[2]='V';header[3]='1';
     le32(header+4,++token);le32(header+8,packets*OUTPAGE);
+    ctx_total=ctx_sent=0;
+    if(want_ctx) build_context();
     sent=0;phase_set(SEND);progress=since;
     emit("[AIMIC] sending\n");
 }
@@ -373,8 +572,9 @@ static void phone_event(void *ctx,int32_t cid,uint32_t ev,const uint8_t *p,uint3
         rx[rxn++]=*p++;
         if (phase==HELLO) {
             if (rxn<10) continue;
-            ai=match4(rx,"S5Q2");
-            if (!ai && !match4(rx,"S5AI")) {closing=1;return;}
+            ai=match4(rx,"S5Q2")||match4(rx,"S5Q3");
+            if (!ai && !match4(rx,"S5AI") && !match4(rx,"S5A3")) {closing=1;return;}
+            want_ctx=match4(rx,"S5Q3")||match4(rx,"S5A3");
             for(unsigned j=0;j<6;j++) {
                 if(rx[j+4]<'0'||rx[j+4]>'9') {closing=1;return;}
                 code[j]=(char)rx[j+4];
@@ -460,6 +660,15 @@ static void tick(void *ctx,uint32_t now) {
         else if(!drain()) finish_talk(1);
     } else if (phase==SEND) {
         uint32_t len=packets*OUTPAGE;
+        if (ctx_sent<ctx_total) {
+            for(unsigned j=0;j<4 && ctx_sent<ctx_total;j++) {
+                uint32_t b=ctx_total-ctx_sent;
+                if(b>4096u) b=4096u;
+                if(!tx(ctx_frame+ctx_sent,b)) return;
+                ctx_sent+=b;progress=now;
+            }
+            if(ctx_sent<ctx_total) return;
+        }
         if (!sent) {
             if (!tx(header,12u)) return;
             sent=12;progress=now;
@@ -544,43 +753,113 @@ static void status(void *ctx,char *buf,uint32_t cap) {
     else if(phase==READY) put(&t,"已连接");
     else put(&t,"等待手机");
 }
+/* Lumi: only draw during the existing 100 ms HUD callback. RGBA8. */
+#define LUMI_RED  0xEF263CFFu
+#define LUMI_BLUE 0x0055B8FFu
+#define LUMI_ICE  0x87D5FFFFu
+#define LUMI_SNOW 0xFAF9F5FFu
+#define LUMI_INK  0x10151DF5u
+static void pill(int x,int y,int w,int h,int radius,uint32_t rgba) {
+    ui->gfx_fill_rrect(x,y,w,h,radius,rgba);
+}
+static void orb(int x,int y,int r,uint32_t rgba) {
+    pill(x-r,y-r,r*2,r*2,r,rgba);
+}
+static void lumi(int x,int y,unsigned frame,int reply) {
+    static const int8_t drift[]={0,1,2,3,3,3,2,1,0,-1,-2,-3,-3,-3,-2,-1};
+    static const uint8_t lips[]={3,6,4,2,5,3,7,2};
+    int listening=phase==TALK;
+    int thinking=!reply&&!listening;
+    int caution=reply&&error_text;
+    int speaking=reply&&borrowed&&!stop_voice;
+    int blink=frame%37u==32u;
+    int gaze=thinking?drift[frame%16u]:listening?-2:0;
+    int wave=reply&&!caution&&frame<8u;
+    y+=drift[(frame+8u)%16u];
+    /* Shutter, porcelain shell, recessed lens and antireflection coating. */
+    orb(x+18,y-24,9,0x171C26FFu);
+    orb(x+19,y-26,7,LUMI_RED);
+    pill(x+16,y-31,7,2,1,0xFF9992FFu);
+    orb(x,y,31,0xBCC8D6FFu);
+    orb(x,y-2,30,LUMI_SNOW);
+    orb(x,y-1,26,0x28313FFFu);
+    orb(x,y-1,24,0xC42034FFu);
+    orb(x,y-1,23,0x090F1CFFu);
+    pill(x-10,y-20,14,3,1,0x384673FFu);
+    orb(x,y-28,2,LUMI_RED);
+    for(int i=-1;i<=1;i+=2) {
+        int cx=x+i*9+gaze,cy=y-4+(listening?i*2:0);
+        if(wave&&!speaking){
+            pill(cx-4,cy-2,8,3,1,LUMI_SNOW);
+            orb(cx-4,cy+1,1,LUMI_SNOW);orb(cx+4,cy+1,1,LUMI_SNOW);
+        }else if(blink) pill(cx-4,cy,8,2,1,LUMI_SNOW);
+        else pill(cx-3,cy-5,6,10,3,caution?0xFFBD72FFu:LUMI_SNOW);
+        pill(x+i*15-3,y+4,6,3,1,0xFF776CFFu);
+    }
+    if(thinking){
+        for(unsigned i=0;i<3;i++)orb(x-6+(int)i*6,y+10,(frame/2u)%3u==i?2:1,LUMI_ICE);
+    }else if(listening||caution)orb(x,y+9,2,LUMI_SNOW);
+    else {
+        int h=speaking?lips[frame%8u]:wave?6:3;
+        pill(x-4,y+7,8,h,h/2,0xFF8275FFu);
+    }
+    int hy=y+(wave?-9+drift[(frame*3u)%16u]*2:listening?-4:15);
+    orb(x-29,hy,8,0xCDD7E3FFu);orb(x-30,hy-1,7,LUMI_SNOW);
+    orb(x+27,y+17,8,0xCDD7E3FFu);orb(x+27,y+15,7,LUMI_SNOW);
+    if(listening){
+        for(unsigned i=0;i<3;i++){
+            int h=5+drift[(frame*2u+i*4u)%16u];
+            pill(x-42+(int)i*5,y-23-h,3,2*h,1,LUMI_ICE);
+        }
+    }
+}
 static void render(void *ctx,int32_t w,int32_t h) {
     (void)ctx;
-    if((phase==READY || phase>=SPEECH_RX) && overlay && w>=720 && h>=400 && !rec_flag()) {
-        int left=w/2-344;
-        int height=62+40*(int)line_count;
-        int y=h-height-68;
-        ui->gfx_fill_rrect(left,y,688,height,16,0x10141AF0u);
-        ui->gfx_fill_rrect(left+21,y+18,6,21,3,error_text?0xFF8866FFu:0x98A4FFFFu);
-        ui->gfx_draw_text(left+39,y+10,1,error_text?S5_UI_COL_AMBER:S5_UI_COL_CYAN,
-                          error_text?"连接提示":"DeepSeek");
-        ui->gfx_draw_text(left+491,y+10,1,S5_UI_COL_WHITE,phase>=SPEECH_RX?"LVF 停止":"LVF 收起");
+    int reply=(phase==READY||phase>=SPEECH_RX)&&overlay;
+    int waiting=phase==WAIT_AI||phase==RECEIPT;
+    if(!reply&&!waiting&&phase!=TALK&&phase!=SEND&&phase!=ACK)return;
+    if(w<480||h<160||(reply&&(w<720||h<400))||rec_flag())return;
+    uint32_t now=sys->tick_ms();
+    unsigned elapsed=now-(reply?answer_at:phase==TALK?started:since);
+    int width=reply?(w>=800?688:612):368;
+    int height=reply?62+40*(int)line_count:68;
+    int left=(w-width-92)/2+92,y=reply?h-height-68:54;
+    int cy=y+(reply?42:34);
+    /* Static text baseline: only the avatar and status indicators move. */
+    pill(left-10,cy-7,26,14,7,LUMI_BLUE);
+    pill(left,y,width,height,17,LUMI_BLUE);
+    pill(left+2,y+2,width-4,height-4,15,LUMI_INK);
+    lumi(left-53,cy,elapsed/100u,reply);
+    if(reply){
+        pill(left+20,y+18,6,21,3,error_text?0xFFAA56FFu:LUMI_RED);
+        ui->gfx_draw_text(left+37,y+10,1,error_text?S5_UI_COL_AMBER:S5_UI_COL_WHITE,
+                          error_text?"噜咪  /  提示":"噜咪  /  LUMI");
+        ui->gfx_draw_text(left+width-193,y+10,1,S5_UI_COL_WHITE,phase>=SPEECH_RX?"LVF 停止":"LVF 收起");
         for(unsigned k=0;k<line_count;k++)
-            ui->gfx_draw_text(left+23,y+52+(int)k*40,1,S5_UI_COL_WHITE,answer[k]);
+            ui->gfx_draw_text(left+18,y+52+(int)k*40,1,S5_UI_COL_WHITE,answer[k]);
         return;
     }
-    if(phase==WAIT_AI || phase==RECEIPT) {
-        int left=w/2-172;
-        ui->gfx_fill_rrect(left,54,344,58,16,0x10141AEEu);
-        char s[56];Text label={s,sizeof s};
-        put(&label,"AI 正在回答  ");num(&label,(sys->tick_ms()-since)/1000u);put(&label," 秒");
-        ui->gfx_draw_text(left+28,66,1,S5_UI_COL_WHITE,s);
-        return;
-    }
-    if(phase!=TALK && phase!=SEND && phase!=ACK) return;
-    int x=w/2-157;
-    unsigned ms=sys->tick_ms()-started;
-    if(ms>12000) ms=12000;
-    ui->gfx_fill_rrect(x,54,314,62,16,0x11151DEEu);
-    ui->gfx_fill_rrect(x+18,77,14,14,7,phase==TALK?0xFF5858FFu:0x889AFFFFu);
     char b[60];Text t={b,sizeof b};
-    if(phase==TALK) {
-        put(&t,"正在聆听  ");num(&t,ms/1000u);put(&t," / 12 秒");
-    } else put(&t,phase==SEND?"正在发送到手机":"等待手机确认");
-    ui->gfx_draw_text(x+44,67,1,S5_UI_COL_WHITE,b);
-    ui->gfx_fill_rrect(x+16,106,282,3,1,0x434654FFu);
-    unsigned width=phase==TALK?ms*282u/12000u:sent*282u/(12u+packets*OUTPAGE);
-    if(width) ui->gfx_fill_rrect(x+16,106,(int)width,3,1,0x98A4FFFFu);
+    unsigned progress_px;
+    int offset=18;
+    if(phase==TALK){
+        if(elapsed>12000u)elapsed=12000u;
+        orb(left+24,y+29,6,LUMI_RED);offset=42;
+        put(&t,"正在聆听  ");num(&t,elapsed/1000u);put(&t," / 12 秒");
+        progress_px=elapsed*332u/12000u;
+    }else if(waiting){
+        put(&t,"噜咪思考中  ");num(&t,elapsed/1000u);put(&t," 秒");
+        progress_px=0;
+    }else{
+        put(&t,phase==SEND?"正在发送到手机":"等待手机确认");
+        progress_px=sent*332u/(12u+packets*OUTPAGE);
+    }
+    ui->gfx_draw_text(left+offset,y+12,1,S5_UI_COL_WHITE,b);
+    pill(left+18,y+55,332,4,2,0x354356FFu);
+    if(waiting){
+        int step=(int)((elapsed/100u)%32u);
+        pill(left+18+(step<=16?step:32-step)*17,y+55,60,4,2,LUMI_ICE);
+    }else if(progress_px) pill(left+18,y+55,(int)progress_px,4,1,phase==TALK?LUMI_RED:LUMI_ICE);
 }
 static int reg(const S5PluginCtx *ctx) {
     if (!ctx || ctx->abi_major!=S5_PLUGIN_ABI_MAJOR || !ctx->query_service) return -1;
