@@ -130,10 +130,11 @@ static volatile unsigned first_page, irq_seen, streak, preview[3], bad_at, bad_o
 static uint8_t *ring, *voice;
 static volatile int held, trigger, aborting;
 static int owned, fault, closing, enabled, acked, listen_failed, want_ctx;
-static int field, sample_only, lumi_mode, monitor;
+static int lumi_mode, monitor;
 static uint32_t last_meter, auto_seq;
 static volatile int tap_armed, tap_pending;
-static uint32_t field_start, samples;
+static volatile int q_down,replaying;
+static uint32_t tap_at;
 static uint32_t seen, last_page_ms;
 static uint32_t started, since, progress, consumed, packets, sent, token, last_ping;
 static uint8_t rx[10], header[12];
@@ -258,12 +259,70 @@ static int halt(void) {
     owned=0;
     return 1;
 }
+/* One opt-in, read-only JPEG observation per menu action. No Y/C pointers
+ * escape the photo callback. Only the UI task owns the handle and TCP. */
+#define THUMB_W 144u
+#define THUMB_H 96u
+static uint8_t thumb[8u+THUMB_W*THUMB_H];
+static const S5PhotoSvc *photos;
+static S5PhotoHandle observer=S5_PHOTO_INVALID_HANDLE;
+static unsigned photo_stage;
+static int vision;
+static uint32_t photo_since;
+static void observe_photo(void *ctx,S5PhotoPass *p){
+    (void)ctx;
+    if(__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE)!=1u || !p ||
+       p->is_est || p->decimated || p->extended_geometry ||
+       (p->action!=S5_PHOTO_ACT_BAKE_FULL && p->action!=S5_PHOTO_ACT_BAKE_REMAINDER) ||
+       p->w!=6000u || p->h!=4000u || p->y_stride<p->w || p->y_stride>16384u ||
+       !p->y_va || p->y_va>0xffffffffu-p->h*p->y_stride)return;
+    /* Core validates and maps the pass. No image writes, EXIF, allocation,
+     * I/O, callbacks or lock acquisition inside the CDU lock. */
+    const uint8_t *src=(const uint8_t *)(uintptr_t)p->y_va;
+    for(unsigned y=0;y<THUMB_H;y++){
+        unsigned sy=(2u*y+1u)*4000u/(2u*THUMB_H);
+        const uint8_t *row=src+sy*p->y_stride;
+        for(unsigned x=0;x<THUMB_W;x++)
+            thumb[8u+y*THUMB_W+x]=row[(2u*x+1u)*6000u/(2u*THUMB_W)];
+    }
+    __atomic_store_n(&photo_stage,2u,__ATOMIC_RELEASE);
+}
+static void detach_photo(void){
+    if(observer>=0){
+        photos->unregister_effect(observer); /* waits for in-flight pass */
+        observer=S5_PHOTO_INVALID_HANDLE;
+    }
+}
+static void clear_photo(void){
+    detach_photo();
+    if(__atomic_exchange_n(&photo_stage,0u,__ATOMIC_ACQ_REL))
+        for(unsigned i=0;i<sizeof thumb;i++)thumb[i]=0;
+}
+static void arm_photo(void *ctx){
+    (void)ctx;
+    if(__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE)){
+        clear_photo();show("已取消单张预览");return;
+    }
+    if(!vision||phase!=READY||closing||rec_flag()||owned||!photos){
+        show("请先连接新版噜咪并停止录像");return;
+    }
+    static const S5PhotoEffectSpec spec={
+        .plugin_fourcc=ID,.flags=S5_PHOTO_FLAG_NO_DAG_SERIAL|S5_PHOTO_FLAG_NV12,
+        .min_w=6000u,.min_h=4000u,.process=observe_photo
+    };
+    observer=photos->register_effect(&spec);
+    if(observer<0){show("照片预览暂不可用");return;}
+    photo_since=sys->tick_ms();
+    __atomic_store_n(&photo_stage,1u,__ATOMIC_RELEASE);
+    show("60秒内拍一张 3:2 L JPEG 传手机");
+}
 static void disconnect(void) {
+    clear_photo();vision=0;
     restore_sound(1);
     int old=peer;
     ai=overlay=body_n=expected=line_count=0;
     peer=-1; held=trigger=aborting=closing=ping=acked=want_ctx=0;
-    field=sample_only=lumi_mode=monitor=tap_armed=tap_pending=0;
+    q_down=lumi_mode=monitor=tap_armed=tap_pending=0;
     ctx_total=ctx_sent=0;
     phase_set(NONE);
     if (old>=0) net->tcp_close(old);
@@ -327,6 +386,252 @@ static void hex16(Text *t,uint32_t v) {
     s[2]=hx[(v>>4)&15u];s[3]=hx[v&15u];s[4]=0;
     put(t,s);
 }
+/* V71. A separate, local-only session. The MC801 2.90 CCD_MON_OUT
+ * writer at 067032C8 receives 08C4EA34 (06704DFE..06704E3A).
+ * The debug formatter uses r6=base+D4 with NEGATIVE displacements.
+ * Never invoke firmware formatters, follow pWriteBuffer or change DMA. */
+#define VD_MON 0x08C4EA34u
+#define VD_OSD 0x0B392000u
+#define VD_BYTES 0x9000u /* OSD state pages through 0B39AFFF */
+#define VD_ROWS 16u
+typedef struct {
+    uint32_t w,h,stride,y,c,fmt,bits,zip,cpu;
+} VDPlane;
+typedef struct {
+    uint16_t ms10,id;
+    uint8_t status,style;
+    uint8_t mean[6];
+    VDPlane plane;
+} VDView;
+static struct {
+    volatile unsigned active,edges,keys;
+    uint16_t *previous;
+    int timer_id;
+    unsigned result,queued,stopping,start,last,settle,scope,screen,ready;
+    unsigned n,steps,attempts,entered,changes,qpress,qhold,qrelease,pb_seen;
+    unsigned post_fails,count,hits[12],hist[8],track,flags,base_screen,base_osd;
+    VDView rows[VD_ROWS];
+} vd;
+static void vd_plane(VDPlane *p){
+    p->w=hw_rd32(VD_MON+0x6c);p->h=hw_rd32(VD_MON+0x70);
+    p->stride=hw_rd32(VD_MON+0x74);
+    p->y=hw_rd32(VD_MON+0x78);p->c=hw_rd32(VD_MON+0x7c);
+    p->fmt=hw_rd32(VD_MON+0x80);p->bits=hw_rd32(VD_MON+0x84);
+    p->zip=hw_rd32(VD_MON+0x88);p->cpu=hw_rd32(VD_MON+0x94);
+}
+/* Only two adjacent, aligned, uncompressed planes in the managed
+ * image banks. Read the uncached alias, no invalidation or writes. */
+static unsigned vd_layout(const VDPlane *p){
+    if(p->w<64u||p->h<32u||p->w>4096u||p->h>3072u||p->w>p->stride||
+       p->stride>8192u||(p->stride&15u)||(p->w&1u)||(p->h&1u)||
+       p->zip||p->fmt>4u||(p->bits!=0u&&p->bits!=8u))return 0;
+    uint32_t size=p->stride*p->h;
+    if((p->y&31u)||(p->c&31u)||p->y<0x10000000u||p->c>=0x7f000000u||
+       p->c<p->y||p->c-p->y<size||p->c-p->y>size+65536u)return 0;
+    if(p->c+size>(p->y<0x40000000u?0x3ff00000u:0x7f000000u))return 0;
+    return 1;
+}
+static uint32_t vd_alias(uint32_t phys){
+#ifdef S5_HOST_TEST
+    return phys;
+#else
+    return phys+0x80000000u;
+#endif
+}
+static void vd_view(VDView *r,unsigned ms){
+    r->ms10=(uint16_t)(ms/10u);r->style=hw_rd8(VA_PHOTO_STYLE);
+    r->id=hw_rd16(VD_MON+12u);
+    vd_plane(&r->plane);
+    VDPlane *p=&r->plane;
+    r->status=0;
+    if(!vd_layout(p))return;
+    /* Left/right small patches, upper half only so even 420 is in bounds.
+     * Report byte-pair means without assuming Cb/Cr order or colorimetry. */
+    unsigned sum[6]={0};
+    for(unsigned j=0;j<4;j++)for(unsigned k=0;k<2;k++){
+        unsigned off=(p->h*(5u+j)/20u)*p->stride+((p->w*(1u+2u*k)/4u)&~1u);
+        for(unsigned i=0;i<8;i+=2u){
+            sum[3*k]+=hw_rd8(vd_alias(p->y)+off+i);
+            sum[3*k+1]+=hw_rd8(vd_alias(p->c)+off+i);
+            sum[3*k+2]+=hw_rd8(vd_alias(p->c)+off+i+1u);
+        }
+    }
+    VDPlane q;vd_plane(&q);
+    if(hw_rd16(VD_MON+12u)!=r->id||p->w!=q.w||p->h!=q.h||p->stride!=q.stride||
+       p->y!=q.y||p->c!=q.c||p->zip!=q.zip||p->fmt!=q.fmt||p->bits!=q.bits){
+        r->status=2;return;
+    }
+    for(unsigned i=0;i<6;i++)r->mean[i]=(uint8_t)(sum[i]/16u);
+    r->status=1;
+}
+/* Only retain possible OSD counters (0..9999), then intersect unit
+ * transitions across settled left/right presses. Never log absolute
+ * counter values, file names or arbitrary state bytes. */
+static void vd_track(int delta){
+    unsigned count=0;
+    for(unsigned i=0;i<VD_BYTES/2u;i++){
+        uint16_t old=delta?vd.previous[i]:0;
+        if(old==0xffffu)continue;
+        unsigned cur=hw_rd16(VD_OSD+2u*i);
+        unsigned next=0xffffu;
+        if(cur<=9999u){
+            if(!delta)next=cur;
+            else{
+                int diff=(int)cur-(int)(old&0x3fffu);
+                if(diff==delta && !(old&0x8000u))next=cur|0x4000u;
+                if(diff==-delta && !(old&0x4000u))next=cur|0x8000u;
+            }
+        }
+        vd.previous[i]=(uint16_t)next;
+        if(next!=0xffffu){
+            if(count<12u)vd.hits[count]=(i*2u)|((next>>15)&1u);
+            count++;
+        }
+    }
+    vd.count=count;
+    if(delta && vd.steps<8u){
+        vd.hist[vd.steps]=count;
+        if(delta>0)vd.track|=1u<<vd.steps;
+        vd.steps++;
+    }
+}
+static int vd_keys(void *ctx,const S5KeyEvent *ev){
+    (void)ctx;
+    if(!vd.active||vd.stopping||ui->is_open())return S5_KEY_PASS;
+    if(ev->b0_trig&0x20u)vd.entered++;
+    if((ev->screen_mask&S5_KEY_SCOPE_PLAYBACK)&&(ev->b0_trig&3u)){
+        vd.keys=ev->b0_trig&3u;
+        vd.edges++;
+    }
+    return S5_KEY_PASS;
+}
+static void vd_addr(Text *t,uint32_t a){hex16(t,a>>16);hex16(t,a);}
+static void vd_field(Text *t,unsigned v){put(t," ");num(t,v);}
+static void vd_report(void){
+    S5_SYS_LOG_BLOCK(sys,{
+        char line[232];Text t={line,sizeof line};
+        put(&t,"[V71] begin lv=");num(&t,vd.n);put(&t," pb=");num(&t,vd.pb_seen);
+        put(&t," gui=");hex16(&t,vd.base_screen);put(&t," osd=");hex16(&t,vd.base_osd);
+        put(&t," play=");num(&t,vd.entered);put(&t," changes=");num(&t,vd.changes);
+        put(&t," q=");num(&t,vd.qpress);vd_field(&t,vd.qhold);vd_field(&t,vd.qrelease);
+        put(&t," audioBusy=");num(&t,vd.flags);put(&t,"\n");sys->log_str(line);
+        for(unsigned i=0;i<vd.n;i++){
+            const VDView *r=&vd.rows[i];
+            const VDPlane *p=&r->plane;
+            t=(Text){line,sizeof line};put(&t,"[V71] L");
+            vd_field(&t,r->ms10*10u);vd_field(&t,r->id);vd_field(&t,r->style);
+            vd_field(&t,p->w);vd_field(&t,p->h);vd_field(&t,p->stride);
+            vd_field(&t,p->fmt);vd_field(&t,p->bits);vd_field(&t,p->zip);
+            put(&t," ");vd_addr(&t,p->y);put(&t," ");vd_addr(&t,p->c);
+            put(&t," ");vd_addr(&t,p->cpu);vd_field(&t,r->status);
+            if(r->status==1)for(unsigned j=0;j<6;j++)vd_field(&t,r->mean[j]);
+            put(&t,"\n");sys->log_str(line);
+        }
+        t=(Text){line,sizeof line};put(&t,"[V71] P edges=");num(&t,vd.edges);
+        put(&t," seq=");
+        for(unsigned i=0;i<vd.steps;i++)put(&t,vd.track&(1u<<i)?"R":"L");
+        put(&t," left=");
+        for(unsigned i=0;i<vd.steps;i++)vd_field(&t,vd.hist[i]);
+        put(&t,"\n");sys->log_str(line);
+        t=(Text){line,sizeof line};put(&t,"[V71] candidates");
+        if(vd.steps>=3u)for(unsigned i=0;i<vd.count&&i<12u;i++){
+            put(&t,vd.hits[i]&1u?" -":" +");hex16(&t,vd.hits[i]&~1u);
+        }
+        put(&t,"\n[V71] end\n");sys->log_str(line);
+    });
+}
+static void vd_end(unsigned result){
+    vd.active=0;vd.result=result;
+    if(vd.timer_id>=0){sched->del_timer(vd.timer_id);vd.timer_id=-1;}
+    if(vd.previous){heap->free(vd.previous);vd.previous=0;}
+}
+static void vd_save(void *ctx){
+    (void)ctx;
+    if(!vd.active||!vd.queued)return;
+    vd.queued=0;
+    if(!S5_SYS_LOG_ENABLED(sys)){vd_end(2);return;}
+    if(rec_flag()){vd.settle=sys->tick_ms();return;}
+    if(!vd.attempts)vd_report();
+    vd.attempts++;
+    if(!s5_sys_log_flush(sys)){vd_end(1);return;}
+    if(vd.attempts>=3u){vd_end(2);return;}
+    vd.settle=sys->tick_ms();
+}
+static void vd_tick(void *ctx,uint32_t unused){
+    (void)ctx;(void)unused;
+    if(!vd.active||vd.queued)return;
+    unsigned now=sys->tick_ms(),ms=now-vd.start;
+    if(!S5_SYS_LOG_ENABLED(sys)){vd_end(2);return;}
+    if(ms>=150000u&&!vd.stopping){vd.stopping=1;vd.settle=now;}
+    if(rec_flag()){vd.settle=now;return;}
+    if(vd.stopping){
+        if(now-vd.settle<2000u)return;
+        vd.queued=1;
+        if(sched->post_deferred(0,S5_SCHED_PRIO_LOW,vd_save,0)!=0){
+            vd.queued=0;vd.settle=now;
+            if(++vd.post_fails>=3u)vd_end(2);
+        }
+        return;
+    }
+    if(ui->is_open())return;
+    S5ScreenState s={0};
+    unsigned scope=key->get_screen_state(&s);
+    if(scope!=vd.scope||vd.screen!=s.screen_id){
+        vd.changes++;
+        if(scope==S5_KEY_SCOPE_PLAYBACK)vd.settle=now;
+        if(scope==S5_KEY_SCOPE_LIVEVIEW&&!vd.steps)vd.ready=0;
+        vd.scope=scope;vd.screen=s.screen_id;
+    }
+    if(scope==S5_KEY_SCOPE_LIVEVIEW){
+        if(vd.n<VD_ROWS&&(!vd.n||now-vd.last>=1400u)){
+            vd_view(&vd.rows[vd.n++],ms);vd.last=now;
+        }
+        return;
+    }
+    if(scope!=S5_KEY_SCOPE_PLAYBACK||vd.steps>=8u)return;
+    vd.pb_seen++;
+    if(hw_flag())vd.flags|=1u;
+    if(cb_slot())vd.flags|=2u;
+    if(vd.keys&&vd.ready==1u){vd.ready=2u;vd.settle=now;}
+    if(now-vd.settle<800u)return;
+    if(!vd.ready&&!vd.steps){
+        vd.base_screen=s.screen_id;vd.base_osd=hw_rd16(VA_OSD_SCREEN_ID);
+        vd_track(0);vd.ready=1;vd.keys=0;
+    }else if(vd.ready==2u){
+        unsigned bits=vd.keys;vd.keys=0;vd.ready=1;
+        if(bits==1u||bits==2u)vd_track(bits==1u?-1:1);
+    }
+}
+static void vd_action(void *ctx){
+    (void)ctx;
+    if(vd.active){
+        if(!vd.stopping){vd.stopping=1;vd.settle=sys->tick_ms();}
+        show("正在结束，请等日志保存");return;
+    }
+    if(enabled||rec_flag()||owned||fault||borrowed){show("请先关闭接收和录像");return;}
+    if(!S5_SYS_LOG_ENABLED(sys)){show("请先开启全局调试日志");return;}
+    if(!key->get_screen_state||!sched->post_deferred||!sys->log_flush){
+        show("诊断服务不可用");return;
+    }
+    vd.result=0;vd.stopping=vd.queued=vd.n=vd.steps=vd.attempts=vd.post_fails=0;
+    vd.entered=vd.qpress=vd.qhold=vd.qrelease=vd.pb_seen=vd.changes=0;
+    vd.scope=vd.screen=vd.ready=vd.last=vd.track=vd.count=vd.flags=0;
+    vd.keys=vd.edges=vd.base_screen=vd.base_osd=0;
+    vd.previous=heap->alloc(VD_BYTES,64u);
+    if(!vd.previous){show("诊断内存不足");return;}
+    vd.start=vd.settle=sys->tick_ms();
+    vd.timer_id=sched->add_timer(100u,vd_tick,0);
+    if(vd.timer_id<0){vd_end(2);show("定时器不可用");return;}
+    vd.active=1;
+    show("视觉诊断开始，请退出菜单");
+}
+static void vd_status(void *ctx,char *b,uint32_t n){
+    (void)ctx;Text t={b,n};
+    if(!vd.active&&!vd.result){put(&t,"未启动");return;}
+    put(&t,vd.active?(vd.stopping?"保存中":"运行中"):vd.result==1?"已保存":"保存失败");
+    put(&t," 取景");num(&t,vd.n);put(&t," 翻页");num(&t,vd.steps);
+}
+
 static int is_dram_ptr(uint32_t p) {
     if((p&3u)!=0u) return 0;
     /* Include the complete cache maintenance span, even near a bank end. */
@@ -449,7 +754,7 @@ static void build_frame(int automatic) {
     put(&t,",\"ev\":0");
 #endif
     put(&t,",\"lensn\":\"");put_lens_name(&t);put(&t,"\"");
-    if(sample_only || automatic) {
+    if(automatic) {
         /* Paired local metering only: documented, fixed-width fields, no memory
          * scanning, no additional function calls or pointer chasing. */
         static const uint32_t fields[]={
@@ -466,7 +771,7 @@ static void build_frame(int automatic) {
         hex16(&t,hw_rd16(VA_AF_BOX_W));hex16(&t,hw_rd16(VA_AF_BOX_H));
         hex16(&t,af_fw);hex16(&t,af_fh);
         put(&t,"\"");put(&t,",\"tick\":");num(&t,sys->tick_ms());
-        put(&t,",\"seq\":");num(&t,automatic?auto_seq+1u:samples+1u);
+        put(&t,",\"seq\":");num(&t,auto_seq+1u);
     }
     put(&t,",\"z\":\"");
     if(z) for(unsigned i=0;i<144u;i++) {
@@ -477,7 +782,6 @@ static void build_frame(int automatic) {
     put(&t,"\"}");
     if(t.left<=1u){ctx_total=ctx_sent=0;return;}
     if(automatic){ctx_frame[0]='D';ctx_frame[1]='I';ctx_frame[2]='A';}
-    else if(sample_only){ctx_frame[0]='S';ctx_frame[1]='M';ctx_frame[2]='P';}
     le32(ctx_frame+4,(uint32_t)((char *)t.p-(char *)body));
     ctx_total=(unsigned)((char *)t.p-(char *)ctx_frame);
     ctx_sent=0;
@@ -505,32 +809,77 @@ static void finish_talk(int cancel) {
     sent=0;phase_set(SEND);progress=since;
     emit("[AIMIC] sending\n");
 }
-static int lvf(void *ctx,const S5KeyEvent *ev) {
+/* A stock short press must not escape before the hold decision. Match the
+ * MC801/2.90 uiTSK packet format in sdk/src/s5_key.c (key_remote_send).
+ * Only run from tick, never recurse from the physical dispatch callback. */
+#define Q_BIT 0x00002000u
+#ifdef S5_HOST_TEST
+static uint32_t q_latch[22];
+static void stock_q_event(uint32_t *pkt);
+#else
+#define q_latch ((const volatile uint32_t *)(uintptr_t)0x08CA967Cu)
+static void stock_q_event(uint32_t *pkt){
+    ((void (*)(uint32_t,void *))(uintptr_t)0x06642D23u)(0u,pkt);
+}
+#endif
+static void replay_q(void){
+    uint32_t pkt[22];
+    for(unsigned n=0;n<22;n++)pkt[n]=q_latch[n];
+    if((pkt[0]&Q_BIT)||!live()||closing||!enabled||phase!=READY)return;
+    /* Preserve levels and switches, never replay other buttons/touch/dials. */
+    for(unsigned j=0;j<3;j++)pkt[4*j+1]=pkt[4*j+2]=pkt[4*j+3]=0;
+    pkt[19]=0;
+    uint8_t *b=(uint8_t*)pkt;
+    b[0x3f]=b[0x41]=b[0x42]=0;
+    uint32_t up[22];
+    for(unsigned n=0;n<22;n++)up[n]=pkt[n];
+    pkt[0]|=Q_BIT;pkt[1]=Q_BIT;up[3]=Q_BIT;
+    /* Never leave a synthetic key down across disconnects or unloading. */
+    replaying=1;stock_q_event(pkt);stock_q_event(up);replaying=0;
+    emit("[AIMIC] Q tap replay\n");
+}
+static int q_key(void *ctx,const S5KeyEvent *ev){
     (void)ctx;
-    if (ev->ev_flags&S5_KEY_EV_RELEASE) {
-        int was=held;
-        if(field && tap_armed && was && !trigger && phase==READY)tap_pending=1;
-        tap_armed=0;
-        held=0;
-        return was?S5_KEY_CONSUME:S5_KEY_PASS;
-    }
-    if (phase<READY) return S5_KEY_PASS;
-    if (!(ev->screen_mask&S5_KEY_SCOPE_LIVEVIEW) || ui->is_open()) return S5_KEY_PASS;
-    if(phase>=SPEECH_RX && (ev->ev_flags&S5_KEY_EV_PRESS))stop_voice=1;
-    if (phase==READY && !closing && !rec_flag()) {
-        if (ev->ev_flags&S5_KEY_EV_PRESS) {
-            tap_armed=field && !overlay;
-            held=1;
-            if(overlay) {overlay=0;ui->set_hud_visible(hud,0);}
+    if(replaying || ev->key_id!=S5_KEY_ID_Q_MENU)return S5_KEY_PASS;
+    unsigned flags=ev->ev_flags;
+    if(vd.active){
+        if(!vd.stopping&&(ev->screen_mask&S5_KEY_SCOPE_PLAYBACK)){
+            if(flags&S5_KEY_EV_PRESS)vd.qpress++;
+            if(flags&S5_KEY_EV_LONG_PRESS)vd.qhold++;
+            if(flags&S5_KEY_EV_RELEASE)vd.qrelease++;
         }
-        if (held && (ev->ev_flags&S5_KEY_EV_LONG_PRESS)) {tap_armed=0;trigger=1;}
+        return S5_KEY_PASS;
+    }
+    if(flags&S5_KEY_EV_RELEASE){
+        if(!q_down)return S5_KEY_PASS;
+        q_down=0;held=0;
+        if(tap_armed && !trigger && phase==READY && !closing &&
+           (ev->screen_mask&S5_KEY_SCOPE_LIVEVIEW) && live()){
+            tap_pending=1;tap_at=sys->tick_ms();
+        }
+        tap_armed=0;
+        if(phase==READY)trigger=0;
+        return S5_KEY_CONSUME;
+    }
+    if((flags&S5_KEY_EV_PRESS)&&phase==READY&&q_down&&!held)q_down=0;
+    if(!q_down){
+        if(!(flags&S5_KEY_EV_PRESS)||!(ev->screen_mask&S5_KEY_SCOPE_LIVEVIEW)||
+           !enabled||closing||phase<READY||!live())return S5_KEY_PASS;
+        if(phase>=SPEECH_RX)stop_voice=1;
+        if(phase!=READY)return S5_KEY_PASS;
+        if(overlay){overlay=0;ui->set_hud_visible(hud,0);}
+        q_down=held=tap_armed=1;tap_pending=0;
+    }
+    if(!live()||phase!=READY||closing)tap_armed=0;
+    if((flags&S5_KEY_EV_LONG_PRESS)&&tap_armed){
+        tap_armed=0;trigger=1;
     }
     return S5_KEY_CONSUME;
 }
 static int movie(void *ctx,const S5KeyEvent *ev) {
     (void)ctx;(void)ev;
     if (!owned && !trigger) return S5_KEY_PASS;
-    aborting=1; held=trigger=0;
+    aborting=1; tap_armed=tap_pending=held=trigger=0;
     return S5_KEY_CONSUME;
 }
 static void accept_phone(void *ctx,int32_t lid,int32_t cid,uint32_t ip,uint16_t port) {
@@ -603,12 +952,12 @@ static void phone_event(void *ctx,int32_t cid,uint32_t ev,const uint8_t *p,uint3
         rx[rxn++]=*p++;
         if (phase==HELLO) {
             if (rxn<10) continue;
-            monitor=match4(rx,"S5L3");
-            lumi_mode=monitor||match4(rx,"S5M3");
-            field=lumi_mode||match4(rx,"S5T3");
-            ai=field||match4(rx,"S5Q2")||match4(rx,"S5Q3");
+            vision=match4(rx,"S5L4")||match4(rx,"S5M4");
+            monitor=match4(rx,"S5L3")||match4(rx,"S5L4");
+            lumi_mode=vision||monitor||match4(rx,"S5M3");
+            ai=lumi_mode||match4(rx,"S5Q2")||match4(rx,"S5Q3");
             if (!ai && !match4(rx,"S5AI") && !match4(rx,"S5A3")) {closing=1;return;}
-            want_ctx=field||match4(rx,"S5Q3")||match4(rx,"S5A3");
+            want_ctx=lumi_mode||match4(rx,"S5Q3")||match4(rx,"S5A3");
             for(unsigned j=0;j<6;j++) {
                 if(rx[j+4]<'0'||rx[j+4]>'9') {closing=1;return;}
                 code[j]=(char)rx[j+4];
@@ -623,7 +972,7 @@ static void phone_event(void *ctx,int32_t cid,uint32_t ev,const uint8_t *p,uint3
             rxn=body_n=0;
         } else if(rxn==4u) {
             if (ping && match4(rx,"PONG")) {ping=0;rxn=0;}
-            else if (ai && !sample_only && phase==ACK && match4(rx,"ASK2") && !ping) {
+            else if (ai && phase==ACK && match4(rx,"ASK2") && !ping) {
                 rxn=expected=body_n=0;phase_set(WAIT_AI);
             }
             else if (phase==ACK && match4(rx,"OKAY")) {
@@ -669,26 +1018,39 @@ static void tick(void *ctx,uint32_t now) {
         disconnect();emit("[AIMIC] disconnected\n");show("连接已断开");return;
     }
     if (phase==APPROVE && tx(ai?"RDY2":"RDY1",4)) {
-        field_start=now;samples=auto_seq=0;last_meter=now-32000u;
+        auto_seq=0;last_meter=now-32000u;
         phase_set(READY);last_ping=now;
-        show(lumi_mode?"噜咪 · 短按测光，长按说话":field?"短按 LVF 采样，长按说话":"已连接，长按 LVF 说话");
-        emit(lumi_mode?(monitor?"[AIMIC] LUMI auto ready\n":"[AIMIC] LUMI manual ready\n"):field?"[AIMIC] LUMI field ready\n":"[AIMIC] ready\n");
+        show("噜咪 · 长按 Q 说话，短按快捷菜单");
+        emit(lumi_mode?(monitor?"[AIMIC] LUMI auto ready\n":"[AIMIC] LUMI manual ready\n"):"[AIMIC] ready\n");
+    }
+    unsigned shot=__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE);
+    if(shot && (now-photo_since>=60000u || rec_flag())){
+        clear_photo();emit("[AIMIC] preview cancelled\n");shot=0;
     }
     if (phase==READY) {
+        if(shot==2u && !trigger && !q_down && !tap_pending && !held && !closing && live()){
+            detach_photo();
+            thumb[0]='I';thumb[1]='M';thumb[2]='G';thumb[3]='1';
+            le32(thumb+4,THUMB_W*THUMB_H);
+            if(tx(thumb,sizeof thumb)){
+                clear_photo();show("照片预览已送手机，请在手机确认");
+                emit("[AIMIC] IMG1 sent\n");
+            }
+            if(closing)return;
+        }
         if(overlay && (now-answer_at>=22000u || rec_flag())) {
             overlay=0;ui->set_hud_visible(hud,0);
         }
-        if(tap_pending && !held && !trigger){
+        if(tap_pending){
             tap_pending=0;
-            if(!field || !live() || owned || hw_flag() || cb_slot() || fault)return;
-            if(!lumi_mode && (samples>=96u || now-field_start>=1200000u)){show("采样结束，请重新连接");return;}
-            sample_only=1;build_context();
-            if(!ctx_total){sample_only=0;show("采样数据过长");return;}
-            phase_set(SEND);progress=now;return;
+            if(!held && !trigger && !q_down && now-tap_at<250u)replay_q();
+            return;
         }
+        if(q_down && !live())tap_armed=held=trigger=0;
         if (trigger) {
             tap_pending=0;
             trigger=aborting=0;
+            if(held)emit("[AIMIC] Q hold\n");
             if (held && !begin()) {
                 halt();data_free();held=0;
                 show("音频忙或内存不足");emit("[AIMIC] start failed\n");
@@ -726,7 +1088,6 @@ static void tick(void *ctx,uint32_t now) {
             }
             if(ctx_sent<ctx_total) return;
         }
-        if(sample_only){phase_set(ACK);return;}
         if (!sent) {
             if (!tx(header,12u)) return;
             sent=12;progress=now;
@@ -779,17 +1140,13 @@ static void tick(void *ctx,uint32_t now) {
         }
     } else if (phase==ACK && acked) {
         acked=0;data_free();phase_set(READY);last_ping=now;
-        if(sample_only){
-            sample_only=0;ctx_total=ctx_sent=0;++samples;last_meter=now;
-            char msg[48];Text t={msg,sizeof msg};put(&t,lumi_mode?"测光已送达手机 ":"已采样 ");num(&t,samples);
-            show(msg);emit("[AIMIC] sample ACK\n");return;
-        }
         ui->set_hud_visible(hud,0);show("手机已收到录音");emit("[AIMIC] ACK\n");
     }
 }
 static void toggle(void *ctx) {
     (void)ctx;
-    if (enabled) {off();show("已关闭，LVF 已恢复");return;}
+    if(vd.active){show("请先结束视觉诊断");return;}
+    if (enabled) {off();show("已关闭，Q 键已恢复");return;}
     if (fault) {show("请先关机");return;}
     if (!wifi()) {show("请先开 LUMIX Lab 独立热点");return;}
     listen_failed=0;
@@ -897,7 +1254,7 @@ static void render(void *ctx,int32_t w,int32_t h) {
         pill(left+20,y+18,6,21,3,error_text?0xFFAA56FFu:LUMI_RED);
         ui->gfx_draw_text(left+37,y+10,1,error_text?S5_UI_COL_AMBER:S5_UI_COL_WHITE,
                           error_text?"噜咪  /  提示":"噜咪  /  LUMI");
-        ui->gfx_draw_text(left+width-193,y+10,1,S5_UI_COL_WHITE,phase>=SPEECH_RX?"LVF 停止":"LVF 收起");
+        ui->gfx_draw_text(left+width-193,y+10,1,S5_UI_COL_WHITE,"Q 快捷菜单");
         for(unsigned k=0;k<line_count;k++)
             ui->gfx_draw_text(left+18,y+52+(int)k*40,1,S5_UI_COL_WHITE,answer[k]);
         return;
@@ -931,6 +1288,8 @@ static int reg(const S5PluginCtx *ctx) {
     ui=ctx->query_service(S5_SVC_UI,1);
     heap=ctx->query_service(S5_SVC_HEAP,1);
     key=ctx->query_service(S5_SVC_KEY,1);
+    photos=ctx->query_service(S5_SVC_PHOTO,1);
+    if(photos && (photos->struct_size<sizeof(S5PhotoSvc)||!photos->register_effect||!photos->unregister_effect))photos=0;
     net=ctx->query_service(S5_SVC_NET,1);
     if(!sys||!sched||!ui||!heap||!key||!net||!net->get_status||!net->tcp_listen||
        !net->tcp_unlisten||!net->tcp_send||!net->tcp_close||!key->register_hook||
@@ -950,24 +1309,40 @@ static int reg(const S5PluginCtx *ctx) {
         {.plugin_fourcc=ID,.item_id=1,.kind=S5_UI_ACTION,.label="开启或关闭接收连接",.on_action=toggle},
         {.plugin_fourcc=ID,.item_id=2,.kind=S5_UI_INFO,.label="连接状态",.flags=S5_UI_FLAG_LIVE,.refresh_ms=250,.format_val=status},
         {.plugin_fourcc=ID,.item_id=3,.kind=S5_UI_ACTION,.label="配对码一致，允许连接",.on_action=confirm},
-        {.plugin_fourcc=ID,.item_id=4,.kind=S5_UI_TOGGLE,.label="机身朗读回答",.flags=S5_UI_FLAG_HIGHLIGHT_ON,.get_val=get_read,.set_val=set_read}
+        {.plugin_fourcc=ID,.item_id=4,.kind=S5_UI_TOGGLE,.label="机身朗读回答",.flags=S5_UI_FLAG_HIGHLIGHT_ON,.get_val=get_read,.set_val=set_read},
+        {.plugin_fourcc=ID,.item_id=5,.kind=S5_UI_ACTION,.label="发下一张照片预览到手机 / 取消",.on_action=arm_photo},
+        {.plugin_fourcc=ID,.item_id=6,.kind=S5_UI_ACTION,.label="视觉诊断 开始或结束",.on_action=vd_action},
+        {.plugin_fourcc=ID,.item_id=7,.kind=S5_UI_INFO,.label="视觉状态",.flags=S5_UI_FLAG_LIVE,.refresh_ms=300,.format_val=vd_status}
     };
     if(tab<0)return -3;
-    for(unsigned i=0;i<4;i++) if(ui->register_item(tab,&items[i])<0)return -4;
+    for(unsigned i=0;i<sizeof items/sizeof items[0];i++) if(ui->register_item(tab,&items[i])<0)return -4;
     static const S5UiHudSpec hs={.plugin_fourcc=ID,.name="S5 Voice",.refresh_ms=100u,.on_render=render};
     hud=ui->register_hud(&hs);
     if(hud<0)return -5;
     ui->set_hud_visible(hud,0);
-    static const S5KeyHookSpec lk={.plugin_fourcc=ID,.key_id=S5_KEY_ID_LVF,
+    static const S5KeyHookSpec lk={.plugin_fourcc=ID,.key_id=S5_KEY_ID_Q_MENU,
         .scope_mask=S5_KEY_SCOPE_ALL,.ev_mask=S5_KEY_EV_PRESS|S5_KEY_EV_RELEASE|S5_KEY_EV_LONG_PRESS|S5_KEY_EV_REPEAT,
-        .priority=80,.long_press_ms=450,.on_key=lvf};
+        .priority=80,.long_press_ms=450,.on_key=q_key};
     static const S5KeyHookSpec mk={.plugin_fourcc=ID,.key_id=S5_KEY_ID_MOVIE,
         .scope_mask=S5_KEY_SCOPE_ALL,.ev_mask=S5_KEY_EV_PRESS,.priority=85,.on_key=movie};
-    if(key->register_hook(&lk)<0||key->register_hook(&mk)<0)return -6;
+    static const S5KeyHookSpec vk={.plugin_fourcc=ID,.key_id=S5_KEY_ID_ANY,
+        .scope_mask=S5_KEY_SCOPE_ALL,.ev_mask=S5_KEY_EV_PRESS,.priority=88,.b0_mask=0x23u,.on_key=vd_keys};
+    vd.timer_id=-1;
+    if(key->register_hook(&lk)<0||key->register_hook(&mk)<0||key->register_hook(&vk)<0)return -6;
     return 0;
 }
 static void deinit(const S5PluginCtx *ctx,s5_deinit_reason_t why) {
-    (void)ctx;(void)why;
+    (void)ctx;
+    if(vd.active){
+        if(why==S5_DEINIT_POWER_OFF)vd.active=0;
+        else vd_end(0);
+    }
+    if(why==S5_DEINIT_POWER_OFF){
+        /* Core clears all slots on power-off. Never wait for the CDU lock here.
+         * The observer references static storage only. */
+        observer=S5_PHOTO_INVALID_HANDLE;
+        __atomic_store_n(&photo_stage,0u,__ATOMIC_RELEASE);
+    }
     off();
     if(speaker && why==S5_DEINIT_UNLOAD) {
         if(cooling && sys->tick_ms()-cooldown<200u) sys->yield_ms(200u);

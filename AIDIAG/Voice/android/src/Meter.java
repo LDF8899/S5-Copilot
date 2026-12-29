@@ -12,7 +12,7 @@ final class Meter {
     final String[] places={"左上","上方","右上","左侧","中央","右侧","左下","下方","右下"};
     final String[] values={"—","—","—","—"};
     final long when=System.currentTimeMillis();
-    String mode="",style="",focus="",source,lens="",ev="",area="暂无读数",advice="短按 LVF 获取画面亮度。";
+    String mode="",style="",focus="",source,lens="",ev="",area="暂无读数",advice="在取景画面提问时自动测光。";
     int peak,floor,dominance,brightest;
     boolean valid;
     Meter(JSONObject o,String origin){

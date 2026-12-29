@@ -19,7 +19,9 @@ def android_client(stack, d, port):
     check([adb,'reverse','--no-rebind','tcp:'+port,'tcp:'+port])
     stack.callback(sp.call,[adb,'reverse','--remove','tcp:'+port])
     return sp.Popen([adb,'shell','CLASSPATH='+folder+'/test.zip','app_process','/system/bin','cn.s5.voice.Client',port,folder]+mode)
-mode=['auto'] if '--auto' in sys.argv else ['manual'] if '--manual' in sys.argv else ['field'] if '--field' in sys.argv else ['ai'] if '--ai' in sys.argv else []
+if '--field' in sys.argv:
+    print("29-step mode retired. Replaying automatic sampling instead.")
+mode=['auto'] if '--auto' in sys.argv or '--field' in sys.argv else ['manual'] if '--manual' in sys.argv else ['ai'] if '--ai' in sys.argv else []
 with tempfile.TemporaryDirectory() as d,socket.socket() as s,contextlib.ExitStack() as stack:
     s.bind(("127.0.0.1",0));s.listen(1);s.settimeout(15)
     sp.run(["javac","--release","8","-encoding","UTF-8","-d",d,str(base/"android/src/Receiver.java"),str(base/"android/src/SpeechAudio.java"),str(base/"tests/Client.java")],check=True)

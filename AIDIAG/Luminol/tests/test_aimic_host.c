@@ -27,7 +27,7 @@ static void *get_mem(uint32_t n,uint32_t a){
 }
 static void release(void*p){assert(p);--allocs;free(p);}
 static int send_bytes(int32_t id,const void*p,uint32_t n){
- assert(id==42 && n<=4096);
+ assert(id==42 && (n<=4096||n==sizeof thumb));
  if(n==4096 && ++blocks%7==0)return S5_NET_ERR_FULL;
  assert(fwrite(p,1,n,stdout)==n);fflush(stdout);return n;
 }
@@ -48,10 +48,23 @@ static void receive_n(unsigned n){
  }
 }
 static int press(unsigned ev){
- S5KeyEvent k={.screen_mask=S5_KEY_SCOPE_LIVEVIEW,.ev_flags=ev};
- return lvf(NULL,&k);
+ S5KeyEvent k={.key_id=S5_KEY_ID_Q_MENU,.screen_mask=S5_KEY_SCOPE_LIVEVIEW,.ev_flags=ev};
+ return q_key(NULL,&k);
 }
+static unsigned stock_edges;
+static void stock_q_event(uint32_t *pkt){
+ int down=!(stock_edges++&1u);
+ assert(replaying && (pkt[0]&Q_BIT)==(down?Q_BIT:0u));
+ assert(pkt[1]==(down?Q_BIT:0u)&&pkt[3]==(down?0u:Q_BIT));
+ assert(!pkt[2]&&!pkt[5]&&!pkt[7]&&!pkt[19]&&!((uint8_t*)pkt)[0x41]);
+ assert(press(down?S5_KEY_EV_PRESS:S5_KEY_EV_RELEASE)==S5_KEY_PASS);
+}
+static S5PhotoHandle watch(const S5PhotoEffectSpec *spec){
+ assert(spec->flags&S5_PHOTO_FLAG_NO_DAG_SERIAL);return 4;
+}
+static int unwatch(S5PhotoHandle n){assert(n==4);return 0;}
 static void start_hold(void){
+ if(q_down)press(S5_KEY_EV_RELEASE);
  assert(press(S5_KEY_EV_PRESS)==S5_KEY_CONSUME);
  step(420);assert(phase==READY && !owned);
  if(ping) receive_n(4);
@@ -128,7 +141,7 @@ static void record(unsigned n,int timeout){
    }
    assert(phase==READY && played==3 && bytes==691200);
    fprintf(stderr,"PASS: 3 return speech chunks, prefetch while playing, alternating DMA banks and SFX slot restoration\n");
-   press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);assert(!overlay&&!visible);
+   press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);assert(!overlay&&!visible);step(30);
   }
   fprintf(stderr,"PASS: question %u, HUD rows %u, ACK, reply id and UTF-8\n",token,line_count);
  } else assert(phase==READY&&!allocs&&!visible);
@@ -212,30 +225,43 @@ int main(void){
  assert(phase==CHECK && !strcmp(code,"123456"));assert(press(S5_KEY_EV_PRESS)==S5_KEY_PASS);
  confirm(NULL);step(30);assert(phase==READY);
  step(4100);receive_n(4);assert(!ping);
- press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(500);assert(!owned);
- if(field){
-  assert(auto_seq==(monitor?1u:0u) && !allocs);
-  assert(phase==SEND && sample_only && !allocs && ctx_total<sizeof(ctx_frame));
-  assert(match4(ctx_frame,"SMP1") && strstr((char *)ctx_frame+8,"\"probe\":"));
-  step(30);assert(phase==ACK);receive_n(4);step(30);
-  assert(phase==READY && !sample_only && !owned && samples==1);
-  W(VA_REC_FLAG)=1;press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(30);
-  assert(phase==READY && samples==1);W(VA_REC_FLAG)=0;
-  if(lumi_mode){
-   last_meter=clockms-33000u;
-   W(VA_REC_FLAG)=1;step(4200);receive_n(4);W(VA_REC_FLAG)=0;
-   assert(auto_seq==(monitor?1u:0u));
-   step(4200);receive_n(4);
-   assert(auto_seq==(monitor?2u:0u) && !allocs && !owned && !ctx_total);
-   fprintf(stderr,"PASS: idle metering, recording guard and opt-out\n");
-  }else{
-  field_start=clockms-1200000u;press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(30);
-  assert(phase==READY && samples==1);field_start=clockms;
-  }
-  fprintf(stderr,"PASS: one-shot snapshot ACK, no mic allocation, recording and session timeout guards\n");
+ S5KeyEvent lv={.key_id=S5_KEY_ID_LVF,.ev_flags=S5_KEY_EV_PRESS,.screen_mask=S5_KEY_SCOPE_LIVEVIEW};
+ assert(q_key(NULL,&lv)==S5_KEY_PASS);
+ lv.key_id=S5_KEY_ID_Q_MENU;lv.screen_mask=S5_KEY_SCOPE_MENU;
+ assert(q_key(NULL,&lv)==S5_KEY_PASS);
+ lv.screen_mask=S5_KEY_SCOPE_PLAYBACK;assert(q_key(NULL,&lv)==S5_KEY_PASS);
+ q_latch[1]=q_latch[2]=q_latch[5]=q_latch[7]=q_latch[19]=0xff;
+ ((uint8_t*)q_latch)[0x41]=1;
+ press(S5_KEY_EV_PRESS);step(80);assert(!stock_edges&&!owned);
+ press(S5_KEY_EV_RELEASE);step(30);step(30);
+ assert(stock_edges==2&&!owned&&!allocs&&!tap_pending);
+ press(S5_KEY_EV_PRESS);press(S5_KEY_EV_RELEASE);step(280);
+ assert(stock_edges==2); /* stale replay must never enter a new screen */
+ press(S5_KEY_EV_PRESS);press(S5_KEY_EV_LONG_PRESS);press(S5_KEY_EV_RELEASE);step(30);
+ assert(stock_edges==2&&phase==READY&&!trigger&&!tap_pending);
+ W(VA_REC_FLAG)=1;
+ assert(press(S5_KEY_EV_PRESS)==S5_KEY_PASS);assert(press(S5_KEY_EV_RELEASE)==S5_KEY_PASS);
+ last_meter=clockms-33000u;step(4200);receive_n(4);
+ assert(auto_seq==(monitor?1u:0u));W(VA_REC_FLAG)=0;
+ step(4200);receive_n(4);assert(auto_seq==(monitor?2u:0u)&&!allocs&&!owned);
+ fprintf(stderr,"PASS Q short, release before start, replay guard, LVF pass, REC pass and idle diagnostics\n");
+ if(vision){
+  static const S5PhotoSvc ps={.register_effect=watch,.unregister_effect=unwatch};
+  photos=&ps;
+  arm_photo(NULL);assert(photo_stage==1);arm_photo(NULL);assert(!photo_stage&&observer<0);
+  arm_photo(NULL);photo_since=clockms-60000u;step(30);assert(!photo_stage&&observer<0);
+  uint8_t *y=mmap(NULL,24000000,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
+  assert(y!=MAP_FAILED);
+  for(unsigned r=0;r<4000;r++)memset(y+6000*r,r<2000?32:192,6000);
+  S5PhotoPass shot={.action=S5_PHOTO_ACT_BAKE_FULL,.w=6000,.h=4000,.y_va=(uint32_t)(uintptr_t)y,.y_stride=6000,.is_est=1};
+  arm_photo(NULL);observe_photo(NULL,&shot);assert(photo_stage==1);
+  shot.is_est=0;observe_photo(NULL,&shot);assert(photo_stage==2&&!shot.modified);
+  assert(y[0]==32&&y[23999999]==192);munmap(y,24000000);
+  step(30);assert(!photo_stage&&observer<0&&!thumb[8]&&!allocs);
+  fprintf(stderr,"PASS single JPEG observer cancellation, timeout, decimation guard and immutable source\n");
  }
  failed=1;start_hold();assert(!owned && !allocs);failed=0;
- W(VA_REC_FLAG)=1;start_hold();assert(!owned);W(VA_REC_FLAG)=0;
+ press(S5_KEY_EV_RELEASE);W(VA_REC_FLAG)=1;assert(press(S5_KEY_EV_PRESS)==S5_KEY_PASS);assert(!owned);W(VA_REC_FLAG)=0;
  start_hold();feed(0);feed(1);feed(2);feed(4);step(30);assert(irq_bad&&!owned&&!allocs&&phase==READY);
  start_hold();for(unsigned i=0;i<12;i++)page_ready((uint32_t)(uintptr_t)ring+1);
  step(30);assert(irq_bad&&!owned&&!allocs);
@@ -253,6 +279,7 @@ int main(void){
  start_hold();movie(0,0);step(30);assert(!owned&&!allocs);
  start_hold();step(630);assert(phase==READY&&!owned&&!allocs);
  start_hold();W(VA_REC_FLAG)=1;step(30);assert(!owned&&!allocs);W(VA_REC_FLAG)=0;
+ assert(stock_edges==2);
  record(1502,0); /* 8 s, two full ring wraps */
  origin=511;
  record(2250,1); /* restart with stale notifications, first page at wrap */
@@ -266,6 +293,6 @@ int main(void){
  const uint8_t bad[10]={'A','N','S','2',99,0,0,0,8,0};
  phone_event(0,42,S5_NET_EV_DATA,bad,10);assert(closing);
  disconnect();peer=42;phase_set(WAIT_AI);step(70001);assert(phase==NONE&&peer<0);
- fprintf(stderr,"PASS: LVF, REC, cancel, DMA gap/overrun, memory pressure, ring wraps, timeout, disconnect and ACK\n");
+ fprintf(stderr,"PASS: Q, REC, cancel, DMA gap/overrun, memory pressure, ring wraps, timeout, disconnect and ACK\n");
  return 0;
 }

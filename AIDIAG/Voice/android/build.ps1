@@ -25,7 +25,7 @@ if($Dev){
     if(!$xml.Contains('package="cn.s5.voice.dev"')){throw "Invalid development package"}
     if($Field){
         $xml=$xml.Replace('package="cn.s5.voice.dev"','package="cn.s5.voice.lumi"').Replace('android:label="S5 语音 Dev"','android:label="噜咪"')
-        $xml=$xml.Replace('android:versionCode="4"','android:versionCode="6"').Replace('android:versionName="0.4"','android:versionName="0.6.0"')
+        $xml=$xml.Replace('android:versionCode="4"','android:versionCode="8"').Replace('android:versionName="0.4"','android:versionName="0.7.1-v1"')
     }
     $manifest="$work\AndroidManifest.xml"
     [IO.File]::WriteAllText($manifest,$xml,[Text.UTF8Encoding]::new($false))

@@ -214,19 +214,18 @@ Log/HLG 判定辅助函数：`is_vlog_style 0x066A07F4`（10/11）、`is_hlg_pho
 
 ### 4.3 `sMon8x8YcInfo` 线性监看流（软件波形候选）
 
-- `ccd_mon_out` 结构相对字段（`r6 = ccd_mon_out + 0xD4`，即基址 `+0x140..+0x168`）：
-  - `+0x6C` `ulSizeH`
-  - `+0x70` `ulSizeV`
-  - `+0x74` `ulLineOffset_byte`
-  - `+0x78` `ulWriteAddr_lsi`（Y 物理地址）
-  - `+0x7C` `ulWriteAddrC_lsi`（UV 物理地址）
-  - `+0x80` `eFormat`（NV12/NV16）
-  - `+0x84` `eBitSize`（8-bit）
-  - `+0x88` `eCompress`（0=未压缩线性）
-  - `+0x94` `pWriteBuffer`（CPU 可读指针）
-- 转储函数 `0x067A88B8` 可临时 Hook 捕获传入的 `ccd_mon_out` 指针。
-- **未解决**：`ccd_mon_out` 全局基址、刷新同步/缓存失效、该流在 V-Log/View Assist LUT 之前还是之后；若在 View Assist 后则不能直接用于 Log 曝光判断。
-- 抓取方法：Hook `0x067A88B8` 捕获指针，读取上述字段与 `pWriteBuffer` 前 32B/CRC，切换 Standard/V-Log/View Assist 对比。
+- V71 静态复核修正了旧笔记的正负号。MC801 V2.90 的 `0x06704DFE` 加载 `0x08C4EA34`，传给 `0x067032C8` 填写 0x1D8 字节。随后 `0x06704E1C` 加载同一个地址，`0x06704E3A` 调用调试包装器 `0x067AA9BE`，后者把同样长度的结构复制到 `0x08C4E738` 供打印。后者仅是调试副本，不应用作实时来源。
+- 格式化函数 `0x067A88B8` 将 r6 设为结构基址 + 0xD4。在 `0x067A8EEE` 开始使用 **负偏移** −0x68、−0x64 等取值。下表均以原始结构基址 `0x08C4EA34` 为准。取值含义有静态证据，真机是否持续更新仍待验证。
+
+| 字段 | 结构偏移 |
+|---|---|
+| unMonImageId | +0x0C，u16 |
+| ulSizeH / ulSizeV / ulLineOffset_byte | +0x6C / +0x70 / +0x74 |
+| ulWriteAddr_lsi / ulWriteAddrC_lsi | +0x78 / +0x7C |
+| eFormat / eBitSize / eCompress | +0x80 / +0x84 / +0x88 |
+| pWriteBuffer | +0x94，仅作描述符记录，不解引用 |
+
+V71 不挂接打印函数，先检查描述符边界，再按严格条件读取少量样本。格式枚举、UV 顺序、是否分块、缓存同步及相对 View Assist 的位置都未验证。详见[视觉实测](../Voice/视觉诊断V71.md)。
 
 ### 4.4 144 区亮度语义（待标定）
 
@@ -274,7 +273,7 @@ Log/HLG 判定辅助函数：`is_vlog_style 0x066A07F4`（10/11）、`is_hlg_pho
 1. **Menu sweep（diffprobe）**：程序模式、照片格调、质量/画幅/尺寸、WB 模式/子模式/偏移、对焦模式/区域、驱动模式、防抖、格调子参数；
 2. **AF/镜头 sweep**：对焦框四角/中心、画幅切换、对焦距离标定、变焦/光圈/镜头信息；
 3. **曝光/波形 sweep（sceneprobe）**：遮挡四角/灰卡/ND/曝光补偿/ISO/快门，记录 144 区/AE/`ev`/`aedev`，对照 WFM 与 3A 探针；
-4. **Hook probe**：3A 统计读取 `0x0678C820/0x0676A990`；`ccd_mon_out` 捕获 `0x067A88B8`；
+4. **Hook probe**：3A 统计读取 `0x0678C820/0x0676A990`；`ccd_mon_out` 优先用 V71 的固定结构验证；
 5. **Video sweep**：所有视频规格 QID + 录制热状态。
 
 ### 5.3 探针安全约束

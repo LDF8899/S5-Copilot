@@ -5,25 +5,23 @@ import java.nio.file.*;
 import java.util.Arrays;
 
 public class Client {
-    static int clips,samples,periodic;
+    static int clips,periodic,pictures;
     public static void main(String[] args) throws Exception {
         File d=new File(args[1]);
-        boolean field=args.length==3&&args[2].equals("field");
         boolean auto=args.length==3&&args[2].equals("auto");
         boolean meter=auto||(args.length==3&&args[2].equals("manual"));
         try(Socket s=new Socket("127.0.0.1",Integer.parseInt(args[0]))){
             try {
                 Receiver.receive(s,d,"123456",new Receiver.Events(){
                     public void event(String s,int n){System.out.println(s+" "+n);}
-                    public void meter(String json,boolean automatic){
-                        int seq=automatic?++periodic:++samples;
-                        if(!meter||(automatic&&!auto)||!json.contains("\"seq\":"+seq)||!json.contains("\"probe\":"))throw new AssertionError();
-                        System.out.println("PASS "+(automatic?"auto":"manual")+" meter "+seq);
+                    public void picture(byte[] y){
+                        if(!meter||++pictures!=1||y.length!=144*96)throw new AssertionError();
+                        for(int j=0;j<y.length;j++)if((y[j]&255)!=(j<y.length/2?32:192))throw new AssertionError();
+                        System.out.println("PASS IMG1 144x96 exact luma");
                     }
-                    public void sample(String json){
-                        if(!field||++samples!=1||clips!=0||!json.contains("\"seq\":1")||
-                            !json.matches(".*\"probe\":\"[0-9a-f]{92}\".*")||json.length()>=1528)throw new AssertionError();
-                        System.out.println("PASS labeled field data "+json.length()+" bytes");
+                    public void meter(String json){
+                        if(!auto||!json.contains("\"seq\":"+(++periodic))||!json.contains("\"probe\":"))throw new AssertionError();
+                        System.out.println("PASS auto meter "+periodic);
                     }
                     public void saved(File file,int id,int n){
                         try{
@@ -69,10 +67,10 @@ public class Client {
                     public void delivered(Receiver.Reply answer){
                         System.out.println("PASS returned "+(answer.error?"error":"answer")+" acknowledged by camera code");
                     }
-                }:null,field,meter,auto);
+                }:null,meter,auto);
             }catch(EOFException expected){}
         }
-        if(periodic!=(auto?2:0)||samples!=(field||meter?1:0)||clips!=2 || new File(d,"last.wav").length()!=2248*512+44 ||
+        if(periodic!=(auto?2:0)||pictures!=(meter?1:0)||clips!=2 || new File(d,"last.wav").length()!=2248*512+44 ||
            d.listFiles((dir,name)->name.endsWith(".part")).length!=0)throw new AssertionError();
         System.out.println("PASS incomplete third frame kept second file intact");
     }

@@ -34,7 +34,7 @@ public final class LinkService extends Service {
     WifiManager.WifiLock radio;
     CameraWifi camera;
     volatile FieldLog diagnostic;
-    boolean calibrating;
+    final Preview.Slot preview=new Preview.Slot();
     final java.util.ArrayList<Meter> readings=new java.util.ArrayList<>();
     int readingCount;
     void reading(int g,org.json.JSONObject data,String source){
@@ -88,8 +88,7 @@ public final class LinkService extends Service {
             radio=manager.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF,"S5Voice:wifi");
             radio.acquire();
             boolean test=intent.getBooleanExtra("test",false);
-            calibrating=test&&intent.getBooleanExtra("field",false);
-            diagnostic=calibrating||intent.getBooleanExtra("log",false)?new FieldLog(this):null;
+            diagnostic=intent.getBooleanExtra("log",false)?new FieldLog(this):null;
             startLink(test);
         }catch(RuntimeException e){
             android.util.Log.w("S5Link","start "+e.getClass().getSimpleName());
@@ -99,7 +98,7 @@ public final class LinkService extends Service {
     }
     synchronized void end(String reason){
         ++generation;online=false;Socket s=socket;socket=null;
-        FieldLog closing=diagnostic;diagnostic=null;calibrating=false;
+        FieldLog closing=diagnostic;diagnostic=null;preview.replace(null);
         if(closing!=null)closing.event("stop");
         if(ai!=null){ai.stop();ai=null;}
         if(s!=null)try{s.close();}catch(IOException ignored){}
@@ -127,34 +126,36 @@ public final class LinkService extends Service {
         final CameraWifi ap=new CameraWifi(this);
         camera=ap;
         final boolean direct=ap.prefs.getBoolean("direct",false);
-        final boolean field=calibrating;
         final FieldLog diag=diagnostic;
         status=direct?"请在系统弹窗中连接相机…":"正在连接…";changed();
         new Thread(()->{
             try(Socket s=new Socket()){
-                if(diag!=null)diag.event("start","build","lumi-0.6.0","direct",direct,"field",field,"cloud",session instanceof DeepSeek);
+                if(diag!=null)diag.event("start","build","lumi-0.7.1-v1","direct",direct,"cloud",session instanceof DeepSeek);
                 Network w=direct?ap.open():wifi();
                 synchronized(this){if(g!=generation)return;socket=s;}
                 w.bindSocket(s);
                 s.connect(new InetSocketAddress("192.168.54.1",53515),5000);
                 if(g!=generation)return;
                 Receiver.receive(s,getFilesDir(),code,new Receiver.Events(){
-                    public void sample(String raw)throws IOException{
-                        if(!field||diag==null||g!=generation)throw new InterruptedIOException();
-                        diag.sample(raw);
-                        try{reading(g,FieldLog.clean(raw),"引导");}catch(Exception ignored){}
-                        main.post(()->{if(g==generation){status="样本已保存 · "+diag.count;changed();}});
+                    public void picture(byte[] y)throws IOException{
+                        if(g!=generation)throw new InterruptedIOException();
+                        Preview image=new Preview(y);
+                        main.post(()->{
+                            if(g!=generation)return;
+                            preview.replace(image);
+                            status="收到单张预览";
+                            changed();
+                        });
                     }
-                    public void meter(String json,boolean automatic)throws IOException{
+                    public void meter(String json)throws IOException{
                         if(g!=generation)throw new InterruptedIOException();
                         try{
                             org.json.JSONObject o=FieldLog.clean(json);
                             if(!o.has("seq")||!o.has("probe")||!o.has("av"))throw new org.json.JSONException("incomplete");
-                            if(diag!=null)diag.event(automatic?"auto":"manual","ctx",o);
-                            reading(g,o,automatic?"自动":"短按");
+                            if(diag!=null)diag.event("auto","ctx",o);
+                            reading(g,o,"自动");
                         }catch(org.json.JSONException e){
                             if(diag!=null)diag.event("invalid_sample");
-                            if(!automatic)throw new IOException("测光数据无效");
                         }
                     }
                     public void snapshot(String json,int id,int bytes){
@@ -179,7 +180,7 @@ public final class LinkService extends Service {
                         if(g!=generation)return;
                         status="已收到录音";clips++;changed();
                     });}
-                },session,field,!test,!test&&diag!=null);
+                },session,!test,!test&&diag!=null);
             }catch(Exception e){
                 if(diag!=null&&g==generation)diag.event("disconnect","cause",e.getClass().getSimpleName());
                 String msg=e instanceof CameraWifi.Problem?e.getMessage():e instanceof SocketTimeoutException?"连接超时":e instanceof EOFException?"相机已断开":
@@ -227,7 +228,6 @@ public final class LinkService extends Service {
         return new Receiver.Assistant(){
             public Receiver.Reply ask(File f,String context){
                 String s=context==null||context.isEmpty()?"本地测试，语音已收到。":"本地测试，语音和相机数据已收到。";
-                if(calibrating&&!context.isEmpty())s="我是噜咪，已经收到录音和机身参数。请听这句话中间有没有停顿，再短按取景器键收起回答。";
                 update(gen,"仅本地测试","",s);
                 return new Receiver.Reply(false,s);
             }

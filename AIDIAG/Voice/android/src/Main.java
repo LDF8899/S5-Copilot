@@ -26,17 +26,16 @@ public final class Main extends Activity {
     TextView aiState,question,answer;
     Button settings,demo;
     Button network;
-    Button trial;
-    LinearLayout guide;
-    TextView nextStep;
+    ImageView photo;
+    TextView photoHint;
+    Button attach,discard;
     CheckBox logSession;
-    boolean fieldRequested;
     TextView route;
     SharedPreferences ap;
     boolean pendingTest,pendingStart;
     final Runnable refreshRoute=new Runnable(){
         public void run(){
-            refreshTools();
+            refreshTools();paintPhoto();
             route.postDelayed(this,3000);
         }
     };
@@ -122,6 +121,33 @@ public final class Main extends Activity {
     }
     protected void onSaveInstanceState(Bundle b){b.putInt("tab",page);super.onSaveInstanceState(b);}
     LinearLayout column(int i){return (LinearLayout)pages[i].getChildAt(0);}
+    private void visionCards(){
+        android.app.Dialog dialog=new android.app.Dialog(this,android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        View chart=new View(this){
+            int index;
+            final int[] colors={0xffea3035,0xff194cf0,0xff1bb35c};
+            final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+            { setKeepScreenOn(true);
+              setContentDescription("视觉测试卡，轻点换色，第三张再次轻点退出");
+              setOnClickListener(v->{if(index==2)dialog.dismiss();else{index++;invalidate();}});
+            }
+            @Override protected void onDraw(Canvas c){
+                int w=getWidth(),h=getHeight();
+                c.drawColor(colors[index]);
+                brush.setColor(colors[(index+1)%3]);c.drawRect(w/2f,0,w,h,brush);
+                brush.setColor(0xff121419);c.drawRect(0,0,w,h*0.095f,brush);
+                brush.setTextAlign(Paint.Align.CENTER);
+                brush.setTextSize(Math.min(w/23f,h/21f));brush.setColor(Color.WHITE);
+                c.drawText((index+1)+" / 3    "+(index==2?"拍完轻点退出":"拍完轻点换色"),w/2f,h*0.063f,brush);
+                for(int k=0;k<5;k++){
+                    int v=k*63;brush.setColor(Color.rgb(v,v,v));
+                    c.drawRect(w*k/5f,h*0.87f,w*(k+1)/5f,h,brush);
+                }
+            }
+        };
+        dialog.setContentView(chart);
+        dialog.show();
+    }
     protected void onCreate(Bundle state) {
         super.onCreate(state);last=new File(getFilesDir(),"last.wav");
         getWindow().setStatusBarColor(INK);getWindow().setNavigationBarColor(0xff101116);
@@ -144,7 +170,7 @@ public final class Main extends Activity {
         heroRow.addView(avatar,new LinearLayout.LayoutParams(px(106),px(106)));
         avatar.setOnClickListener(v->v.animate().rotationBy(360).setDuration(540).start());
         hint=label(panel,"",14,0xffc9cce0,4);
-        connect=button(panel,"连接相机",PRIMARY,v->{if(link!=null&&link.online)link.end("已断开");else{fieldRequested=false;startLink(false);}});
+        connect=button(panel,"连接相机",PRIMARY,v->{if(link!=null&&link.online)link.end("已断开");else{startLink(false);}});
         route=label(panel,"",13,BLUE,12);route.setGravity(Gravity.CENTER);
         route.setOnClickListener(v->{if(online)tab(2);else setupWifi();});
         LinearLayout live=box(col);live.setOnClickListener(v->{pinned=null;paintMeter();tab(1);});
@@ -154,7 +180,7 @@ public final class Main extends Activity {
         mini=new Heat();strip.addView(mini,new LinearLayout.LayoutParams(px(65),px(48)));
         LinearLayout desc=new LinearLayout(this);desc.setOrientation(LinearLayout.VERTICAL);add(strip,desc,-2,0);
         flex(desc,0);desc.setPadding(px(14),0,0,0);
-        scene=label(desc,"等待第一帧",16,WHITE,0);summary=label(desc,"连接后短按 LVF",13,MUTED,3);
+        scene=label(desc,"等待第一帧",16,WHITE,0);summary=label(desc,"提问时自动读取测光",13,MUTED,3);
         LinearLayout values=row(live,18);
         for(int j=0;j<4;j++){
             LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);add(values,c,-2,0);flex(c,0);
@@ -168,7 +194,17 @@ public final class Main extends Activity {
         question=label(assistant,"",15,MUTED,10);
         answer=label(assistant,"",17,WHITE,8);answer.setTextIsSelectable(true);
         resetAssistant();
-        label(assistant,"长按机身 LVF 说话，松开发送。机身可开启朗读，播放时短按停止。",13,MUTED,8);
+        label(assistant,"长按机身 Q 说话，松开发送。短按 Q 打开快捷菜单，LVF 保留原功能。",13,MUTED,8);
+        LinearLayout vision=box(col);
+        heading(vision,"单张构图点评   ·   实验");
+        photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        photo.setBackground(bg(0xff08090c,12));add(vision,photo,192,12);
+        photoHint=label(vision,"",14,MUTED,9);
+        attach=button(vision,"下一问附带这张图",PRIMARY,v->approvePhoto());
+        discard=button(vision,"清除预览",SOFT,v->{
+            if(link!=null){link.preview.replace(null);paintPhoto();}
+        });
+        paintPhoto();
         LinearLayout clip=box(col);heading(clip,"最近录音");
         wave=new Wave(this);add(clip,wave,52,10);clipText=label(clip,"尚未收到录音",14,MUTED,5);
         LinearLayout sound=row(clip,0);
@@ -207,36 +243,47 @@ public final class Main extends Activity {
         logSession.setChecked(uiPrefs.getBoolean("log",true));
         logSession.setOnCheckedChangeListener((b,on)->uiPrefs.edit().putBoolean("log",on).apply());
         add(logBox,logSession,-2,8);
-        label(logBox,"空闲取景时约每 32 秒采集参数和分区亮度，同时记录连接、延迟与用量。仅存本机，不含录音、问答、密码或密钥。关闭后仍可手动测光。",13,MUTED,4);
+        label(logBox,"空闲取景时约每 32 秒采集参数和分区亮度，同时记录连接、延迟与用量。仅存本机，不含录音、问答、密码或密钥。关闭后仅在提问时读取测光。",13,MUTED,4);
         diagnosis=label(logBox,"",14,BLUE,10);
         storage=label(logBox,"",13,MUTED,8);
         LinearLayout data=row(logBox,0);
         flex(button(data,"导出日志",SOFT,v->exportLog()),8);
         flex(button(data,"清理日志",SOFT,v->clearLogs()),0);
         LinearLayout lab=box(tools);heading(lab,"开发测试");
-        label(lab,"引导模式会单独记录采样。两种测试均不调用云端服务。",13,MUTED,7);
-        trial=button(lab,"引导采样 · 29 项",SOFT,v->{fieldRequested=true;tab(0);startLink(true);});
-        demo=button(lab,"测试语音回传",SOFT,v->{fieldRequested=false;tab(0);startLink(true);});
-        label(tools,"LUMI    /    0.6.0      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
-        guide=box(col);guide.setVisibility(View.GONE);
-        label(guide,"取景时短按 LVF 采一条 · 自动下一步",14,BLUE,0);
-        nextStep=label(guide,"",18,WHITE,8);
-        LinearLayout row=new LinearLayout(this);add(guide,row,-2,0);
-        String[] actions={"上一步","跳过","从头开始"};
-        for(int x=0;x<actions.length;x++){
-            final int action=x;
-            Button b=button(row,actions[x],0xff292b34,v->{
-                if(link==null||link.diagnostic==null)return;
-                FieldLog log=link.diagnostic;
-                log.move(action==2?0:log.step+(action==0?-1:1));
-                nextStep.setText(log.prompt());
-            });
-            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)b.getLayoutParams();
-            lp.width=0;lp.weight=1;lp.rightMargin=px(4);b.setTextSize(14);
-        }
-        label(guide,"切换设置后退出菜单，等画面稳定再按。长按 LVF 测语音。有回答时短按先收起。单次引导 20 分钟。",13,MUTED,8);
-        col.removeView(guide);col.addView(guide,1);
+        label(lab,"语音回传测试不会调用云端服务或接收照片。",13,MUTED,7);
+        demo=button(lab,"测试语音回传",SOFT,v->{tab(0);startLink(true);});
+        label(lab,"视觉诊断 · 手机无需连接热点。相机开启视觉诊断后退出菜单，对准色块。每张停留 5 秒，拍一张后轻点手机换色。三张拍完进相册。",13,MUTED,14);
+        button(lab,"打开三张视觉测试卡",SOFT,v->visionCards());
+        label(lab,"从最新照片开始，每隔 2 秒按一次方向键。左、左、右、右、左、右。退出回放，在机身结束诊断并等待已保存。",13,MUTED,10);
+        label(tools,"LUMI    /    0.7 V1      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
         updateClip();paintMeter();refreshTools();
+    }
+    void approvePhoto(){
+        if(link==null||link.ai==null)return;
+        Preview p=link.preview.peek();if(p==null)return;
+        if(link.preview.approved(android.os.SystemClock.elapsedRealtime())){
+            link.preview.replace(p);paintPhoto();return;
+        }
+        new AlertDialog.Builder(this).setTitle("下一问发送这张预览？")
+            .setMessage("60 秒内下一次长按 Q 提问时，将此图和问题发给 DeepSeek，可能产生费用。图片是拍后灰度缩略图，不能代表当前取景。")
+            .setNegativeButton("取消",null).setPositiveButton("允许一次",(d,w)->{
+                if(link==null||link.ai==null||!link.preview.approve(p,android.os.SystemClock.elapsedRealtime()))
+                    toast("照片已改变或连接已断开，请重新确认");
+                paintPhoto();
+            }).show();
+    }
+    void paintPhoto(){
+        Preview p=link==null?null:link.preview.peek();
+        boolean ready=p!=null&&link.ai!=null;
+        boolean armed=ready&&link.preview.approved(android.os.SystemClock.elapsedRealtime());
+        photo.setImageBitmap(p==null?null:p.bitmap);
+        photo.setVisibility(p==null?View.GONE:View.VISIBLE);
+        discard.setVisibility(p==null?View.GONE:View.VISIBLE);
+        attach.setVisibility(ready?View.VISIBLE:View.GONE);
+        attach.setText(armed?"撤销本次授权":"下一问附带这张图");
+        photoHint.setText(p==null?"连接后在机身「AI 语音」选「发下一张照片预览到手机」，60 秒内拍一张横向 3:2 L JPEG。收到后先在本机预览。":
+            armed?"已授权一次，60 秒内长按 Q 询问构图。":
+            ready?"144 × 96 灰度预览，仅在本机。确认后才随下一问上传。":"本地预览。使用云端构图点评需先启用 DeepSeek，再重新连接拍摄。");
     }
     void exportLog(){
         if(online){toast("请先断开连接");return;}
@@ -247,7 +294,7 @@ public final class Main extends Activity {
     }
     void clearLogs(){
         if(online){toast("请先断开连接");return;}
-        new AlertDialog.Builder(this).setTitle("清理 0.6 诊断日志？").setMessage("将删除本版在手机上保留的两份滚动日志。录音、旧版日志和设置会保留。")
+        new AlertDialog.Builder(this).setTitle("清理诊断日志？").setMessage("将删除与 0.6 共用的滚动诊断日志。录音和设置会保留。")
             .setNegativeButton("取消",null).setPositiveButton("清理",(d,w)->{
                 if(!online)toast(FieldLog.clearFiles(this)?"已清理":"清理失败");refreshTools();
             }).show();
@@ -283,13 +330,13 @@ public final class Main extends Activity {
     void paintMeter(){
         mini.set(latest);
         scene.setText(latest==null?"等待第一帧":latest.area+"   ·   "+clock(latest));
-        summary.setText(latest==null?"连接后短按 LVF":latest.info());
+        summary.setText(latest==null?"提问时自动读取测光":latest.info());
         for(int i=0;i<4;i++)readings[i].setText(latest==null?"—":latest.values[i]);
         Meter m=pinned==null?latest:pinned;
         heat.set(m);
         meterTime.setText(m==null?"等待相机数据":"示例".equals(m.source)?"示例数据  ·  未写入日志":
             m.source+"   ·   "+clock(m)+(pinned==null?"   ·   最近一帧":"   ·   已固定"));
-        notes.setText(m==null?"短按机身 LVF 获取测光":m.advice);
+        notes.setText(m==null?"提问时自动读取测光":m.advice);
         details.setText(m==null?"开启自动诊断后，空闲取景也会刷新。":
             m.compact()+"\n"+m.info()+(m.lens.isEmpty()?"":"\n"+m.lens)+(m.valid?"\n原始峰值 "+m.peak+(m.dominance==0?"":"   ·   最亮分区占比 "+m.dominance+"%"):""));
         example.setText(pinned!=null?(latest==null?"关闭示例":"返回最近一帧"):"查看测光示例");
@@ -462,7 +509,6 @@ public final class Main extends Activity {
         }
     };
     void controls(boolean ready){
-        trial.setEnabled(ready);
         network.setEnabled(ready);
         connect.setEnabled(ready);demo.setEnabled(ready);settings.setEnabled(ready);
     }
@@ -481,18 +527,15 @@ public final class Main extends Activity {
         badge.setText(online?(l.pin.isEmpty()?"连接会话":"正在配对"):"未连接");
         badge.setTextColor(online?BLUE:MUTED);
         refreshTools();
-        trial.setVisibility(online?View.GONE:View.VISIBLE);
+        paintPhoto();
         logSession.setEnabled(!online);
-        boolean field=online&&l.calibrating&&l.diagnostic!=null;
-        guide.setVisibility(field?View.VISIBLE:View.GONE);
-        if(field)nextStep.setText(l.diagnostic.prompt());
         demo.setVisibility(online?View.GONE:View.VISIBLE);
         settings.setText(online?"断开连接后可设置":"设置 DeepSeek");
         boolean direct=ap.getBoolean("direct",false);
         network.setText(direct?"专用 Wi-Fi 已启用 · 设置":"设置相机专用 Wi-Fi");
         hint.setText(!online?(direct?"在相机开启独立热点和 AI 语音，直接点连接，允许系统弹窗。":"在机身开启独立热点和 AI 语音。初次使用建议先设置专用 Wi-Fi。"):
             !l.pin.isEmpty()?"两端一致时，在相机上选「配对码一致，允许连接」。":
-            "短按 LVF 测光，长按说话，松开发送。单次最长 12 秒。");
+            "长按 Q 说话，松开发送。短按 Q 打开快捷菜单。");
         if(l.assistant.isEmpty())resetAssistant();else aiState.setText(l.assistant);
         show(question,l.question);show(answer,l.answer);
         if(lastClip!=l.clips){lastClip=l.clips;updateClip();}
@@ -517,7 +560,7 @@ public final class Main extends Activity {
         }
         controls(false);
         Intent i=new Intent(this,LinkService.class).putExtra("test",test)
-            .putExtra("field",test&&fieldRequested).putExtra("log",logSession.isChecked());
+            .putExtra("log",logSession.isChecked());
         try{
             if(android.os.Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
         }catch(RuntimeException e){controls(true);toast("无法启动连接服务");}
@@ -537,6 +580,7 @@ public final class Main extends Activity {
     }
     protected void onStop(){
         route.removeCallbacks(refreshRoute);
+        photo.setImageBitmap(null);
         if(link!=null){link.observer=null;link=null;}
         if(bound){unbindService(binding);bound=false;}
         stopAudio();super.onStop();

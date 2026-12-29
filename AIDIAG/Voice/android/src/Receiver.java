@@ -23,8 +23,8 @@ public final class Receiver {
     public interface Events {
         void event(String state, int size);
         void saved(File file, int id, int bytes);
-        default void sample(String json) throws IOException {throw new IOException("未开启采样");}
-        default void meter(String json,boolean automatic) throws IOException {throw new IOException("未启用测光");}
+        default void picture(byte[] y)throws IOException {throw new IOException("未启用单张预览");}
+        default void meter(String json) throws IOException {throw new IOException("未启用测光");}
         default void snapshot(String json,int id,int bytes){}
     }
     public interface Assistant {
@@ -70,20 +70,16 @@ public final class Receiver {
         receive(sock,directory,code,events,null);
     }
     public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant) throws IOException {
-        receive(sock,directory,code,events,assistant,false);
+        receive(sock,directory,code,events,assistant,false,false);
     }
-    public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean field) throws IOException {
-        receive(sock,directory,code,events,assistant,field,false,false);
-    }
-    public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean field,boolean meter,boolean automatic) throws IOException {
-        if((automatic&&!meter)||(meter&&(field||assistant==null)))throw new IOException("测光模式错误");
-        if(!code.matches("[0-9]{6}")) throw new IOException("配对码错误");
-        if(field&&assistant==null)throw new IOException("需要本地测试模式");
+    public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean meter,boolean automatic) throws IOException {
+        if((automatic&&!meter)||(meter&&assistant==null))throw new IOException("测光模式错误");
+        if(!code.matches("[0-9]{6}"))throw new IOException("配对码错误");
         sock.setTcpNoDelay(true);
         sock.setSoTimeout(65000);
         DataInputStream in=new DataInputStream(new BufferedInputStream(sock.getInputStream()));
         OutputStream out=sock.getOutputStream();
-        put(out,(meter?(automatic?"S5L3":"S5M3"):field?"S5T3":assistant==null?"S5A3":"S5Q3")+code);
+        put(out,(meter?(automatic?"S5L4":"S5M4"):assistant==null?"S5A3":"S5Q3")+code);
         events.event("check",0);
         if(!(assistant==null?"RDY1":"RDY2").equals(word(in))) throw new IOException("相机未确认");
         sock.setSoTimeout(30000);
@@ -94,20 +90,19 @@ public final class Receiver {
         while(true) {
             String tag=word(in);
             if("PING".equals(tag)) { put(out,"PONG");events.event("ping",0);continue; }
-            if("CTX1".equals(tag)||"SMP1".equals(tag)||"DIA1".equals(tag)) {
+            if("IMG1".equals(tag)){
+                if(!meter||!context.isEmpty()||Integer.reverseBytes(in.readInt())!=144*96)
+                    throw new IOException("预览格式错误");
+                byte[] pixels=new byte[144*96];in.readFully(pixels);
+                events.picture(pixels);continue;
+            }
+            if("CTX1".equals(tag)||"DIA1".equals(tag)) {
                 int n=Integer.reverseBytes(in.readInt());
                 if(n<2 || n>2048 || !context.isEmpty()) throw new IOException("相机数据长度异常");
                 byte[] raw=new byte[n]; in.readFully(raw);
                 if("DIA1".equals(tag)){
                     if(!automatic)throw new IOException("未启用自动诊断");
-                    events.meter(new String(raw,StandardCharsets.UTF_8),true);continue;
-                }
-                if(meter&&"SMP1".equals(tag)){
-                    events.meter(new String(raw,StandardCharsets.UTF_8),false);put(out,"OKAY");continue;
-                }
-                if("SMP1".equals(tag)){
-                    if(!field)throw new IOException("未开启采样");
-                    events.sample(new String(raw,StandardCharsets.UTF_8));put(out,"OKAY");continue;
+                    events.meter(new String(raw,StandardCharsets.UTF_8));continue;
                 }
                 context=new String(raw, StandardCharsets.UTF_8);
                 continue;
