@@ -79,7 +79,7 @@ public final class Receiver {
         sock.setSoTimeout(65000);
         DataInputStream in=new DataInputStream(new BufferedInputStream(sock.getInputStream()));
         OutputStream out=sock.getOutputStream();
-        put(out,(meter?(automatic?"S5L4":"S5M4"):assistant==null?"S5A3":"S5Q3")+code);
+        put(out,(meter?(automatic?"S5L5":"S5M5"):assistant==null?"S5A3":"S5Q3")+code);
         events.event("check",0);
         if(!(assistant==null?"RDY1":"RDY2").equals(word(in))) throw new IOException("相机未确认");
         sock.setSoTimeout(30000);
@@ -90,11 +90,11 @@ public final class Receiver {
         while(true) {
             String tag=word(in);
             if("PING".equals(tag)) { put(out,"PONG");events.event("ping",0);continue; }
-            if("IMG1".equals(tag)){
-                if(!meter||!context.isEmpty()||Integer.reverseBytes(in.readInt())!=144*96)
-                    throw new IOException("预览格式错误");
-                byte[] pixels=new byte[144*96];in.readFully(pixels);
-                events.picture(pixels);continue;
+            if("IMG2".equals(tag)){
+                int n=Integer.reverseBytes(in.readInt());
+                if(!meter||!context.isEmpty()||n<56||n>12328)throw new IOException("预览格式错误");
+                byte[] frame=new byte[n];in.readFully(frame);
+                events.picture(frame);continue;
             }
             if("CTX1".equals(tag)||"DIA1".equals(tag)) {
                 int n=Integer.reverseBytes(in.readInt());

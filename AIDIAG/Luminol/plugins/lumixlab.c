@@ -29,6 +29,7 @@
  */
 #include <stddef.h>
 #include "s5_plugin_abi.h"
+#include "aimic_inc/lab_ap.h"
 #include "s5_devlink.h"
 #include "common/s5_common.h"
 
@@ -168,6 +169,7 @@ static usb_out_done_fn  s_next_usb_out   = 0;
 /* User switches (default OFF = strict zero overhead; BLE reflects live s_ble.bt_active) */
 static int32_t          s_enable_lab      = 0;
 static int32_t          s_enable_ap       = 0;
+static uint8_t          s_lumi_started, s_lumi_prior_ble;
 static int32_t          s_ap_5g           = 1;
 static uint8_t          s_ap_active_wpa2  = 0u;
 static uint8_t          s_ap_wait_restart = 0u;
@@ -1511,6 +1513,7 @@ static void lab_timer_cb(void *ctx, uint32_t now_ms) {
     /* Route C: phone wrote BLE ACTION_MODE -> immediately spin up ap0 + HTTPS :443
      * (also restart AP if active WPA2/WPA3 mode differs from peer's auto-detected requirement). */
     if (s_ble.ap_req_pending) {
+        s_lumi_started = 0; /* BLE client has taken over this AP. */
         s_ble.ap_req_pending = 0u;
         uint8_t want_wpa2 = (s_ble.wpa2_requested || lab_ble_is_apple_name(s_ble.paired_phone)) ? 1u : 0u;
         if (!s_enable_ap || want_wpa2 != s_ap_active_wpa2) {
@@ -1856,7 +1859,38 @@ static void lab_set_ble(void *ctx, int32_t new_val) {
     }
 }
 
+/* Reuse the stock plugin AP implementation, band, HTTP service and BLE pairing.
+ * Only the user's explicit assistant toggle may request a new network. */
+static int lab_lumi_request(void) {
+    if (s_deinited || s_hb_timer == S5_SCHED_INVALID_HANDLE ||
+        !lab_state_trylock(32u)) return S5_NET_ERR_BUSY;
+    if (s_enable_ap) {
+        lab_state_unlock();
+        return 0;
+    }
+    s_lumi_prior_ble = s_ble.bt_active || s_ble_manual;
+    int rc = lab_apply_ap(1);
+    s_lumi_started = (rc == 0);
+    if (!rc) s_enable_ap = 1;
+    lab_state_unlock();
+    return rc == 0 ? 1 : rc == -4 ? S5_NET_ERR_BUSY : rc;
+}
+
+static int lab_lumi_release(void) {
+    if (s_deinited || !lab_state_trylock(32u)) return S5_NET_ERR_BUSY;
+    int stop = s_lumi_started && s_enable_ap && !s_ble.ap_req_pending && !s_ble.ble_connected;
+    s_lumi_started = 0;
+    if (stop) {
+        (void)lab_apply_ap_ex(0, s_lumi_prior_ble || s_ble_manual);
+        s_enable_ap = 0;
+    }
+    lab_state_unlock();
+    return stop;
+}
+static const LumiLabAp s_lumi_ap = { lab_lumi_request, lab_lumi_release };
+
 static void lab_set_ap(void *ctx, int32_t new_val) {
+    s_lumi_started = 0;
     (void)ctx;
     int want = new_val ? 1 : 0;
     int rc = lab_apply_ap(want);
@@ -1898,6 +1932,7 @@ static void lab_fmt_wifi_creds(void *ctx, char *buf, uint32_t cap) {
 }
 
 static void lab_set_ap_5g(void *ctx, int32_t new_val) {
+    s_lumi_started = 0;
     (void)ctx;
     s_ap_5g = new_val ? 1 : 0;
     s_ble.wifi_5g_en = s_ap_5g ? 1u : 0u;
@@ -2219,6 +2254,8 @@ static int lab_on_register(const S5PluginCtx *ctx) {
      * during boot and triggering Panasonic's ~50s BT watchdog System Error!).
      * BLE opens on demand when the user toggles it ON or when Android sends
      * 0x9415(0x53000032 PairingOperation). */
+    if (ctx->register_service && ctx->register_service(LUMI_LAB_AP, 1u, &s_lumi_ap) != 0)
+        S5_API_LOG(api, "[lumixlab] LAP1 unavailable, manual AP only\n");
     if (api->trace_push) api->trace_push('X');
     S5_API_LOG(api, "[lumixlab] init ok (USB-C + BLE + 5GHz AP)\n");
     return 0;

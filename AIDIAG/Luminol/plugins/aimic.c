@@ -3,6 +3,7 @@
  * Keep two pages behind the producer. Never transmit from a DMA buffer. */
 #include <stddef.h>
 #include "s5_plugin_abi.h"
+#include "aimic_inc/lab_ap.h"
 #define ID 0x3143494Du
 #define PAGE 2048u
 #define PAGES 512u
@@ -117,6 +118,9 @@ static const S5UiSvc *ui;
 static const S5HeapSvc *heap;
 static const S5NetSvc *net;
 static const S5KeySvc *key;
+static const void *(*lumi_query)(uint32_t,uint32_t);
+static const LumiLabAp *ap_owner;
+static unsigned ap_pending, ap_since;
 static rec_init_fn init_fn;
 static rec_start_fn start_fn;
 static rec_stop_fn stop_fn;
@@ -259,63 +263,7 @@ static int halt(void) {
     owned=0;
     return 1;
 }
-/* One opt-in, read-only JPEG observation per menu action. No Y/C pointers
- * escape the photo callback. Only the UI task owns the handle and TCP. */
-#define THUMB_W 144u
-#define THUMB_H 96u
-static uint8_t thumb[8u+THUMB_W*THUMB_H];
-static const S5PhotoSvc *photos;
-static S5PhotoHandle observer=S5_PHOTO_INVALID_HANDLE;
-static unsigned photo_stage;
-static int vision;
-static uint32_t photo_since;
-static void observe_photo(void *ctx,S5PhotoPass *p){
-    (void)ctx;
-    if(__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE)!=1u || !p ||
-       p->is_est || p->decimated || p->extended_geometry ||
-       (p->action!=S5_PHOTO_ACT_BAKE_FULL && p->action!=S5_PHOTO_ACT_BAKE_REMAINDER) ||
-       p->w!=6000u || p->h!=4000u || p->y_stride<p->w || p->y_stride>16384u ||
-       !p->y_va || p->y_va>0xffffffffu-p->h*p->y_stride)return;
-    /* Core validates and maps the pass. No image writes, EXIF, allocation,
-     * I/O, callbacks or lock acquisition inside the CDU lock. */
-    const uint8_t *src=(const uint8_t *)(uintptr_t)p->y_va;
-    for(unsigned y=0;y<THUMB_H;y++){
-        unsigned sy=(2u*y+1u)*4000u/(2u*THUMB_H);
-        const uint8_t *row=src+sy*p->y_stride;
-        for(unsigned x=0;x<THUMB_W;x++)
-            thumb[8u+y*THUMB_W+x]=row[(2u*x+1u)*6000u/(2u*THUMB_W)];
-    }
-    __atomic_store_n(&photo_stage,2u,__ATOMIC_RELEASE);
-}
-static void detach_photo(void){
-    if(observer>=0){
-        photos->unregister_effect(observer); /* waits for in-flight pass */
-        observer=S5_PHOTO_INVALID_HANDLE;
-    }
-}
-static void clear_photo(void){
-    detach_photo();
-    if(__atomic_exchange_n(&photo_stage,0u,__ATOMIC_ACQ_REL))
-        for(unsigned i=0;i<sizeof thumb;i++)thumb[i]=0;
-}
-static void arm_photo(void *ctx){
-    (void)ctx;
-    if(__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE)){
-        clear_photo();show("已取消单张预览");return;
-    }
-    if(!vision||phase!=READY||closing||rec_flag()||owned||!photos){
-        show("请先连接新版噜咪并停止录像");return;
-    }
-    static const S5PhotoEffectSpec spec={
-        .plugin_fourcc=ID,.flags=S5_PHOTO_FLAG_NO_DAG_SERIAL|S5_PHOTO_FLAG_NV12,
-        .min_w=6000u,.min_h=4000u,.process=observe_photo
-    };
-    observer=photos->register_effect(&spec);
-    if(observer<0){show("照片预览暂不可用");return;}
-    photo_since=sys->tick_ms();
-    __atomic_store_n(&photo_stage,1u,__ATOMIC_RELEASE);
-    show("60秒内拍一张 3:2 L JPEG 传手机");
-}
+#include "aimic_inc/photo.h"
 static void disconnect(void) {
     clear_photo();vision=0;
     restore_sound(1);
@@ -952,9 +900,9 @@ static void phone_event(void *ctx,int32_t cid,uint32_t ev,const uint8_t *p,uint3
         rx[rxn++]=*p++;
         if (phase==HELLO) {
             if (rxn<10) continue;
-            vision=match4(rx,"S5L4")||match4(rx,"S5M4");
-            monitor=match4(rx,"S5L3")||match4(rx,"S5L4");
-            lumi_mode=vision||monitor||match4(rx,"S5M3");
+            vision=match4(rx,"S5L5")||match4(rx,"S5M5");
+            monitor=match4(rx,"S5L5")||match4(rx,"S5L3")||match4(rx,"S5L4");
+            lumi_mode=vision||monitor||match4(rx,"S5M4")||match4(rx,"S5M3");
             ai=lumi_mode||match4(rx,"S5Q2")||match4(rx,"S5Q3");
             if (!ai && !match4(rx,"S5AI") && !match4(rx,"S5A3")) {closing=1;return;}
             want_ctx=lumi_mode||match4(rx,"S5Q3")||match4(rx,"S5A3");
@@ -994,17 +942,35 @@ static int wifi(void) {
            st.ipv4_be==0x0136A8C0u;
 }
 static void off(void) {
-    enabled=0;disconnect();
+    enabled=0;ap_pending=0;disconnect();
     if (listener>=0) net->tcp_unlisten(listener);
     listener=-1;
     if (timer>=0) sched->del_timer(timer);
     timer=-1;
+    if(ap_owner){
+        const LumiLabAp *ap=ap_owner;ap_owner=0;
+        if(!rec_flag() && ap->release()<0)emit("[AIMIC] AP busy; check LUMIX Lab\n");
+    }
+}
+static int open_listener(void){
+    listener=net->tcp_listen(PORT,accept_phone,phone_event,0);
+    if(listener<0){off();show("端口不可用");return 0;}
+    ap_pending=0;
+    show("请在手机上连接");
+    return 1;
 }
 static void tick(void *ctx,uint32_t now) {
     (void)ctx;
     if (!enabled) return;
     /* Network callbacks can run later than the timestamp of this heartbeat. */
     now=sys->tick_ms();
+    if(ap_pending){
+        if(fault||rec_flag()||now-ap_since>=20000u){
+            off();show("连接取消，请检查热点状态");return;
+        }
+        if(wifi())(void)open_listener();
+        return;
+    }
     if (listen_failed) {listener=-1;off();show("监听失败，请重新开启");return;}
     if (!wifi() || fault) {
         off();show(fault?"音频异常，请关机":"热点已断开");return;
@@ -1024,17 +990,15 @@ static void tick(void *ctx,uint32_t now) {
         emit(lumi_mode?(monitor?"[AIMIC] LUMI auto ready\n":"[AIMIC] LUMI manual ready\n"):"[AIMIC] ready\n");
     }
     unsigned shot=__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE);
-    if(shot && (now-photo_since>=60000u || rec_flag())){
-        clear_photo();emit("[AIMIC] preview cancelled\n");shot=0;
+    if(shot==PHOTO_FAILED || (shot && (now-photo_since>=15000u || rec_flag()))){
+        if(!rec_flag())show(shot==PHOTO_FAILED?"未找到可用的卡1缩略图":"预览超时");
+        clear_photo();emit("[AIMIC] IMG2 unavailable\n");shot=0;
     }
     if (phase==READY) {
-        if(shot==2u && !trigger && !q_down && !tap_pending && !held && !closing && live()){
-            detach_photo();
-            thumb[0]='I';thumb[1]='M';thumb[2]='G';thumb[3]='1';
-            le32(thumb+4,THUMB_W*THUMB_H);
-            if(tx(thumb,sizeof thumb)){
-                clear_photo();show("照片预览已送手机，请在手机确认");
-                emit("[AIMIC] IMG1 sent\n");
+        if(shot==PHOTO_READY && !trigger && !q_down && !tap_pending && !held && !closing){
+            if(tx(thumb,photo_bytes)){
+                clear_photo();show("已发缩略图和参数，请在手机确认");
+                emit("[AIMIC] IMG2 sent\n");
             }
             if(closing)return;
         }
@@ -1148,13 +1112,30 @@ static void toggle(void *ctx) {
     if(vd.active){show("请先结束视觉诊断");return;}
     if (enabled) {off();show("已关闭，Q 键已恢复");return;}
     if (fault) {show("请先关机");return;}
-    if (!wifi()) {show("请先开 LUMIX Lab 独立热点");return;}
+    if(rec_flag()){show("请先停止录像");return;}
+    int ready=wifi();
+    const LumiLabAp *ap=0;
+    if(!ready){
+        ap=lumi_query?lumi_query(LUMI_LAB_AP,1u):0;
+        if(!ap||!ap->request||!ap->release){show("请手动开 LUMIX Lab 独立热点");return;}
+    }
     listen_failed=0;
-    listener=net->tcp_listen(PORT,accept_phone,phone_event,0);
-    if(listener<0){show("端口不可用");return;}
     timer=sched->add_timer(30u,tick,0);
-    if(timer<0){off();show("定时器不可用");return;}
-    enabled=1;show("请在手机上连接");
+    if(timer<0){show("定时器不可用");return;}
+    if(!ready){
+        int rc=ap->request();
+        if(rc<0){
+            sched->del_timer(timer);timer=-1;
+            show(rc==S5_NET_ERR_BUSY?"热点忙，请关闭原厂无线":
+                 rc==S5_NET_ERR_NO_DAEMON?"热点需要 NET 底座":"热点启动失败，请检查 LUMIX Lab");
+            return;
+        }
+        if(rc==1)ap_owner=ap;
+        ap_pending=1;ap_since=sys->tick_ms();
+        show("热点启动中，请稍候");
+    }
+    enabled=1;
+    if(ready)(void)open_listener();
 }
 static void confirm(void *ctx) {
     (void)ctx;
@@ -1166,6 +1147,7 @@ static void status(void *ctx,char *buf,uint32_t cap) {
     Text t={buf,cap};
     if(fault) put(&t,"需关机");
     else if(!enabled) put(&t,"已关闭");
+    else if(ap_pending) put(&t,"热点启动中");
     else if(phase==CHECK) {put(&t,"请核对 ");put(&t,code);}
     else if(phase==TALK) put(&t,"正在聆听");
     else if(phase==SEND || phase==ACK) put(&t,"发送中");
@@ -1253,7 +1235,7 @@ static void render(void *ctx,int32_t w,int32_t h) {
     if(reply){
         pill(left+20,y+18,6,21,3,error_text?0xFFAA56FFu:LUMI_RED);
         ui->gfx_draw_text(left+37,y+10,1,error_text?S5_UI_COL_AMBER:S5_UI_COL_WHITE,
-                          error_text?"噜咪  /  提示":"噜咪  /  LUMI");
+                          error_text?"lumi助手  /  提示":"lumi助手");
         ui->gfx_draw_text(left+width-193,y+10,1,S5_UI_COL_WHITE,"Q 快捷菜单");
         for(unsigned k=0;k<line_count;k++)
             ui->gfx_draw_text(left+18,y+52+(int)k*40,1,S5_UI_COL_WHITE,answer[k]);
@@ -1283,13 +1265,14 @@ static void render(void *ctx,int32_t w,int32_t h) {
 }
 static int reg(const S5PluginCtx *ctx) {
     if (!ctx || ctx->abi_major!=S5_PLUGIN_ABI_MAJOR || !ctx->query_service) return -1;
+    lumi_query=ctx->query_service;
     sys=ctx->query_service(S5_SVC_SYS,2);
     sched=ctx->query_service(S5_SVC_SCHED,1);
     ui=ctx->query_service(S5_SVC_UI,1);
     heap=ctx->query_service(S5_SVC_HEAP,1);
     key=ctx->query_service(S5_SVC_KEY,1);
-    photos=ctx->query_service(S5_SVC_PHOTO,1);
-    if(photos && (photos->struct_size<sizeof(S5PhotoSvc)||!photos->register_effect||!photos->unregister_effect))photos=0;
+    photo_fs=ctx->query_service(S5_SVC_FS,1);
+    if(photo_fs&&(!photo_fs->dir_list||!photo_fs->read_all))photo_fs=0;
     net=ctx->query_service(S5_SVC_NET,1);
     if(!sys||!sched||!ui||!heap||!key||!net||!net->get_status||!net->tcp_listen||
        !net->tcp_unlisten||!net->tcp_send||!net->tcp_close||!key->register_hook||
@@ -1304,19 +1287,19 @@ static int reg(const S5PluginCtx *ctx) {
     start_fn=(rec_start_fn)(uintptr_t)(VA_REC_START_CALL|1u);
     stop_fn=(rec_stop_fn)(uintptr_t)(VA_REC_STOP_CALL|1u);
     timer=listener=peer=-1;
-    S5UiHandle tab=ui->add_l1_tab("AI 语音",ID);
+    S5UiHandle tab=ui->add_l1_tab("lumi助手",ID);
     static const S5UiItemSpec items[]={
-        {.plugin_fourcc=ID,.item_id=1,.kind=S5_UI_ACTION,.label="开启或关闭接收连接",.on_action=toggle},
+        {.plugin_fourcc=ID,.item_id=1,.kind=S5_UI_ACTION,.label="开启或关闭助手与热点",.on_action=toggle},
         {.plugin_fourcc=ID,.item_id=2,.kind=S5_UI_INFO,.label="连接状态",.flags=S5_UI_FLAG_LIVE,.refresh_ms=250,.format_val=status},
         {.plugin_fourcc=ID,.item_id=3,.kind=S5_UI_ACTION,.label="配对码一致，允许连接",.on_action=confirm},
         {.plugin_fourcc=ID,.item_id=4,.kind=S5_UI_TOGGLE,.label="机身朗读回答",.flags=S5_UI_FLAG_HIGHLIGHT_ON,.get_val=get_read,.set_val=set_read},
-        {.plugin_fourcc=ID,.item_id=5,.kind=S5_UI_ACTION,.label="发下一张照片预览到手机 / 取消",.on_action=arm_photo},
+        {.plugin_fourcc=ID,.item_id=5,.kind=S5_UI_ACTION,.label="发送卡1最新照片缩略图和参数",.on_action=arm_photo},
         {.plugin_fourcc=ID,.item_id=6,.kind=S5_UI_ACTION,.label="视觉诊断 开始或结束",.on_action=vd_action},
         {.plugin_fourcc=ID,.item_id=7,.kind=S5_UI_INFO,.label="视觉状态",.flags=S5_UI_FLAG_LIVE,.refresh_ms=300,.format_val=vd_status}
     };
     if(tab<0)return -3;
     for(unsigned i=0;i<sizeof items/sizeof items[0];i++) if(ui->register_item(tab,&items[i])<0)return -4;
-    static const S5UiHudSpec hs={.plugin_fourcc=ID,.name="S5 Voice",.refresh_ms=100u,.on_render=render};
+    static const S5UiHudSpec hs={.plugin_fourcc=ID,.name="lumi助手",.refresh_ms=100u,.on_render=render};
     hud=ui->register_hud(&hs);
     if(hud<0)return -5;
     ui->set_hud_visible(hud,0);
@@ -1338,10 +1321,7 @@ static void deinit(const S5PluginCtx *ctx,s5_deinit_reason_t why) {
         else vd_end(0);
     }
     if(why==S5_DEINIT_POWER_OFF){
-        /* Core clears all slots on power-off. Never wait for the CDU lock here.
-         * The observer references static storage only. */
-        observer=S5_PHOTO_INVALID_HANDLE;
-        __atomic_store_n(&photo_stage,0u,__ATOMIC_RELEASE);
+        ap_owner=0;
     }
     off();
     if(speaker && why==S5_DEINIT_UNLOAD) {
@@ -1357,7 +1337,7 @@ static void deinit(const S5PluginCtx *ctx,s5_deinit_reason_t why) {
     }
 }
 static const S5PluginDesc desc={
-    .magic=S5_PLUGIN_DESC_MAGIC,.abi_major=S5_PLUGIN_ABI_MAJOR,.name="aimic",
+    .magic=S5_PLUGIN_DESC_MAGIC,.abi_major=S5_PLUGIN_ABI_MAJOR,.name="lumi助手",
     .flags=S5_PLG_FLAG_NONE,.on_register=reg,.on_deinit=deinit
 };
 __attribute__((section(".text.s5_plugin_entry")))

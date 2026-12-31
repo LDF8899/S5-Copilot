@@ -255,7 +255,7 @@ public final class Main extends Activity {
         label(lab,"视觉诊断 · 手机无需连接热点。相机开启视觉诊断后退出菜单，对准色块。每张停留 5 秒，拍一张后轻点手机换色。三张拍完进相册。",13,MUTED,14);
         button(lab,"打开三张视觉测试卡",SOFT,v->visionCards());
         label(lab,"从最新照片开始，每隔 2 秒按一次方向键。左、左、右、右、左、右。退出回放，在机身结束诊断并等待已保存。",13,MUTED,10);
-        label(tools,"LUMI    /    0.7 V1      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
+        label(tools,"LUMI    /    0.7.2      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
         updateClip();paintMeter();refreshTools();
     }
     void approvePhoto(){
@@ -265,7 +265,7 @@ public final class Main extends Activity {
             link.preview.replace(p);paintPhoto();return;
         }
         new AlertDialog.Builder(this).setTitle("下一问发送这张预览？")
-            .setMessage("60 秒内下一次长按 Q 提问时，将此图和问题发给 DeepSeek，可能产生费用。图片是拍后灰度缩略图，不能代表当前取景。")
+            .setMessage("60 秒内下一次长按 Q 提问时，将缩略图、拍摄参数和问题发给 DeepSeek，可能产生费用。请核对照片。")
             .setNegativeButton("取消",null).setPositiveButton("允许一次",(d,w)->{
                 if(link==null||link.ai==null||!link.preview.approve(p,android.os.SystemClock.elapsedRealtime()))
                     toast("照片已改变或连接已断开，请重新确认");
@@ -281,9 +281,9 @@ public final class Main extends Activity {
         discard.setVisibility(p==null?View.GONE:View.VISIBLE);
         attach.setVisibility(ready?View.VISIBLE:View.GONE);
         attach.setText(armed?"撤销本次授权":"下一问附带这张图");
-        photoHint.setText(p==null?"连接后在机身「AI 语音」选「发下一张照片预览到手机」，60 秒内拍一张横向 3:2 L JPEG。收到后先在本机预览。":
-            armed?"已授权一次，60 秒内长按 Q 询问构图。":
-            ready?"144 × 96 灰度预览，仅在本机。确认后才随下一问上传。":"本地预览。使用云端构图点评需先启用 DeepSeek，再重新连接拍摄。");
+        photoHint.setText(p==null?"拍完等写卡灯灭，在相机「lumi助手」选「发送卡1最新照片缩略图和参数」。按文件编号选择，不跟随回放翻页。":
+            p.label+"  ·  "+p.bitmap.getWidth()+"×"+p.bitmap.getHeight()+"\n"+p.settings+"\n"+
+            (armed?"已授权一次，60 秒内长按 Q 提问。":ready?"仅本机预览，确认后随下一问上传缩略图和参数。":"本地预览。请启用 DeepSeek 后重新连接。"));
     }
     void exportLog(){
         if(online){toast("请先断开连接");return;}
@@ -305,7 +305,7 @@ public final class Main extends Activity {
         route.setText((direct?"专用 Wi-Fi":"手动 Wi-Fi")+"   ·   "+(occupied?"热点占用默认网络":r.replace("默认网络 · ","")));
         route.setTextColor(occupied?0xffffbd80:BLUE);
         routeHint.setText(occupied?"相机热点正在占用默认网络。先断开本次连接，在系统 WLAN 关闭该热点自动连接并断开，再启用专用 Wi-Fi。":
-            direct?"已配置专用 Wi-Fi。打开机身独立热点，保持移动数据开启，在拍摄页发起连接。":
+            direct?"已配置专用 Wi-Fi。在机身「lumi助手」开启助手与热点，保持移动数据开启，在拍摄页发起连接。":
             "建议启用专用 Wi-Fi，让相机使用独立连接。手机保持移动数据开启，无需在系统 WLAN 连接相机。");
         FieldLog log=link==null?null:link.diagnostic;
         diagnosis.setText(log==null?(online?"本次未记录":"断开后可导出或清理"):log.failed?"日志写入失败，请检查存储":
@@ -533,7 +533,7 @@ public final class Main extends Activity {
         settings.setText(online?"断开连接后可设置":"设置 DeepSeek");
         boolean direct=ap.getBoolean("direct",false);
         network.setText(direct?"专用 Wi-Fi 已启用 · 设置":"设置相机专用 Wi-Fi");
-        hint.setText(!online?(direct?"在相机开启独立热点和 AI 语音，直接点连接，允许系统弹窗。":"在机身开启独立热点和 AI 语音。初次使用建议先设置专用 Wi-Fi。"):
+        hint.setText(!online?(direct?"在机身「lumi助手」开启助手与热点，直接点连接，允许系统弹窗。":"在机身「lumi助手」开启助手与热点。初次使用建议先设置专用 Wi-Fi。"):
             !l.pin.isEmpty()?"两端一致时，在相机上选「配对码一致，允许连接」。":
             "长按 Q 说话，松开发送。短按 Q 打开快捷菜单。");
         if(l.assistant.isEmpty())resetAssistant();else aiState.setText(l.assistant);

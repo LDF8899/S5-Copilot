@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>lumi助手 · LP1 录像对照色卡</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101113;color:#fafafa;font:16px/1.6 "Segoe UI","Microsoft YaHei",sans-serif}
+main{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2vh 3vw;gap:2vh}
+header,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;width:min(100%,1300px);flex-wrap:wrap}
+h1{font-size:clamp(18px,2vw,26px);margin:0;font-weight:600}
+small{font-size:14px;color:#bdc0c6}
+button{font:inherit;font-weight:600;background:#ffbb40;color:#1b1406;padding:10px 22px;border-radius:9px;border:0;cursor:pointer}
+button:hover{background:#ffd283}
+section{flex:1;min-height:0;width:100%;display:grid;place-items:center;grid-template-rows:100%}
+svg{display:block;width:100%;height:100%;font-family:Consolas,monospace}
+footer b{font-size:clamp(14px,1.5vw,20px);word-spacing:0.4em}
+.shoot header,.shoot footer{display:none}
+.shoot main{padding:0;cursor:none;background:#000}
+@media(max-height:540px){small{display:none}button{padding:4px 12px}footer{font-size:12px}}
+</style>
+<main>
+  <header>
+    <div><h1>lumi助手 · LP1 录像对照色卡</h1>
+    <small>固定屏幕亮度，关闭夜间模式。全屏后把四个白角都拍进画面，按 Esc 退出。</small></div>
+    <button type="button" id="start">全屏拍摄　↗</button>
+  </header>
+  <section>
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-label="16 级灰阶、两行彩色样块和连续灰阶，供标准与 V-Log 对照录像">
+      <defs><linearGradient id="ramp" color-interpolation="sRGB">
+        <stop stop-color="#000"/><stop offset="1" stop-color="#fff"/>
+      </linearGradient></defs>
+      <rect width="1600" height="900" fill="#303030"/>
+      <path fill="none" stroke="white" stroke-width="6" d="M42 98V42H98 M1502 42H1558V98 M42 802V858H98 M1502 858H1558V802"/>
+      <g fill="#eee" font-size="23" letter-spacing="2">
+        <text x="84" y="89" font-weight="bold">lumi / LP1</text>
+        <text x="800" y="89" text-anchor="middle">DC-S5</text>
+        <text x="1516" y="89" text-anchor="end">sRGB · 16:9</text>
+      </g>
+      <g id="tiles"></g>
+      <rect x="84" y="703" width="1432" height="80" fill="url(#ramp)"/>
+      <g fill="#eee" font-size="21" letter-spacing="2">
+        <text x="84" y="829">BLACK</text>
+        <text x="1516" y="829" text-anchor="end">WHITE</text>
+        <text x="800" y="829" text-anchor="middle">STD   →   V-LOG   →   STD   →   V-LOG</text>
+      </g>
+    </svg>
+  </section>
+  <footer><b>标准 → V-Log → 标准 → V-Log</b>
+    <small>固定曝光和白平衡。切换后等 2 秒，录 5 秒，停 2 秒。全程保持同一张图。</small></footer>
+</main>
+<script>
+const tiles=document.querySelector('#tiles');
+function draw(tag,attrs,label=''){
+  const el=document.createElementNS(tiles.namespaceURI,tag);
+  for(const [key,value] of Object.entries(attrs))el.setAttribute(key,value);
+  el.textContent=label;
+  tiles.append(el);
+}
+// Coordinates are in a 1600 × 900 reference frame. Values are display codes, not measured light.
+for(let i=0;i<16;i++){
+  const v=i*17, x=84+i*90;
+  draw('rect',{x,y:120,width:82,height:155,fill:'rgb('+[v,v,v].join(',')+')'});
+  draw('text',{x:x+41,y:307,fill:'#eee','font-size':20,'text-anchor':'middle'},v);
+}
+const colors=[
+  ['e53936','fb8626','f3d43b','42b55b','24bdc8','3561dc','8142bf','d93193'],
+  ['794e3e','ba7961','e7af92','d8cba4','849966','588a87','759ac4','afa0c4']
+];
+colors.forEach((row,j)=>row.forEach((hex,i)=>{
+  draw('rect',{x:84+i*180,y:335+j*180,width:172,height:168,fill:'#'+hex});
+}));
+const root=document.documentElement;
+function exitChart(){
+  root.classList.remove('shoot');
+  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+}
+document.querySelector('#start').onclick=async()=>{
+  root.classList.add('shoot');
+  try{await root.requestFullscreen()}catch{/* Keep the chart clean in windowed mode. */}
+};
+document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)root.classList.remove('shoot');
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')exitChart()});
+document.querySelector('section').ondblclick=exitChart;
+</script>
+</html>

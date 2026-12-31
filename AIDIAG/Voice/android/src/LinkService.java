@@ -130,7 +130,7 @@ public final class LinkService extends Service {
         status=direct?"请在系统弹窗中连接相机…":"正在连接…";changed();
         new Thread(()->{
             try(Socket s=new Socket()){
-                if(diag!=null)diag.event("start","build","lumi-0.7.1-v1","direct",direct,"cloud",session instanceof DeepSeek);
+                if(diag!=null)diag.event("start","build","lumi-0.7.2","direct",direct,"cloud",session instanceof DeepSeek);
                 Network w=direct?ap.open():wifi();
                 synchronized(this){if(g!=generation)return;socket=s;}
                 w.bindSocket(s);

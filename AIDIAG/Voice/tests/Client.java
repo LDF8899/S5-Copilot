@@ -15,9 +15,10 @@ public class Client {
                 Receiver.receive(s,d,"123456",new Receiver.Events(){
                     public void event(String s,int n){System.out.println(s+" "+n);}
                     public void picture(byte[] y){
-                        if(!meter||++pictures!=1||y.length!=144*96)throw new AssertionError();
-                        for(int j=0;j<y.length;j++)if((y[j]&255)!=(j<y.length/2?32:192))throw new AssertionError();
-                        System.out.println("PASS IMG1 144x96 exact luma");
+                        if(!meter||++pictures!=1||y.length!=56||y[36]!=1||
+                            java.nio.ByteBuffer.wrap(y).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(32)!=1200950||
+                            (y[40]&255)!=255||(y[41]&255)!=216)throw new AssertionError();
+                        System.out.println("PASS IMG2 latest RW2 header and embedded JPEG framing");
                     }
                     public void meter(String json){
                         if(!auto||!json.contains("\"seq\":"+(++periodic))||!json.contains("\"probe\":"))throw new AssertionError();

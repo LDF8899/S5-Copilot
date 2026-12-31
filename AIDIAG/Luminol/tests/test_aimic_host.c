@@ -27,7 +27,7 @@ static void *get_mem(uint32_t n,uint32_t a){
 }
 static void release(void*p){assert(p);--allocs;free(p);}
 static int send_bytes(int32_t id,const void*p,uint32_t n){
- assert(id==42 && (n<=4096||n==sizeof thumb));
+ assert(id==42 && (n<=4096||n==photo_bytes));
  if(n==4096 && ++blocks%7==0)return S5_NET_ERR_FULL;
  assert(fwrite(p,1,n,stdout)==n);fflush(stdout);return n;
 }
@@ -59,10 +59,29 @@ static void stock_q_event(uint32_t *pkt){
  assert(!pkt[2]&&!pkt[5]&&!pkt[7]&&!pkt[19]&&!((uint8_t*)pkt)[0x41]);
  assert(press(down?S5_KEY_EV_PRESS:S5_KEY_EV_RELEASE)==S5_KEY_PASS);
 }
-static S5PhotoHandle watch(const S5PhotoEffectSpec *spec){
- assert(spec->flags&S5_PHOTO_FLAG_NO_DAG_SERIAL);return 4;
+static s5_sched_job_cb pending;
+static int defer_pic(uint32_t delay,uint8_t prio,s5_sched_job_cb cb,void *ctx){
+ assert(!pending&&!delay&&prio==S5_SCHED_PRIO_LOW&&!ctx);
+ pending=cb;return 0;
 }
-static int unwatch(S5PhotoHandle n){assert(n==4);return 0;}
+static void run_pic(void){assert(pending);pending(0);pending=NULL;}
+static int folders(const char *path,s5_dir_cb cb,void *ctx){
+ S5DirEntry dir={.name="120_PANA",.attr=S5_DIR_ATTR_DIR};
+ S5DirEntry file={.name="PANA0950.RW2",.size=123456};
+ if(!strcmp(path,"A:\\DCIM"))return cb(&dir,ctx);
+ assert(!strcmp(path,"A:\\DCIM\\120_PANA"));return cb(&file,ctx);
+}
+static int picture_file(const char *path,void *buf,uint32_t cap,uint32_t *n){
+ assert(!strcmp(path,"A:\\DCIM\\120_PANA\\PANA0950.RW2")&&cap==98304);
+ uint8_t *p=buf;memset(p,0,256);
+ le32(p,0x554949);le32(p+4,8);p[8]=1;p[10]=46;p[12]=7;le32(p+18,32);
+ p+=32;p[0]=255;p[1]=216;p[2]=255;p[3]=225;p[5]=200;memcpy(p+6,"Exif",4);
+ p+=12;le32(p,0x2a4949);le32(p+4,8);le32(p+10,16);
+ p[16]=2;p[18]=1;p[19]=2;p[20]=4;p[22]=1;p[26]=100;
+ p[30]=2;p[31]=2;p[32]=4;p[34]=1;p[38]=16;
+ p[100]=255;p[101]=216;p[114]=255;p[115]=217;
+ *n=256;return 0;
+}
 static void start_hold(void){
  if(q_down)press(S5_KEY_EV_RELEASE);
  assert(press(S5_KEY_EV_PRESS)==S5_KEY_CONSUME);
@@ -146,6 +165,45 @@ static void record(unsigned n,int timeout){
   fprintf(stderr,"PASS: question %u, HUD rows %u, ACK, reply id and UTF-8\n",token,line_count);
  } else assert(phase==READY&&!allocs&&!visible);
 }
+static unsigned ap_up,ap_start_count,ap_stop_count,ap_listens;
+static int ap_result,ap_no_service,ap_bad_listener,ap_running;
+static int ap_request(void){ap_start_count++;return ap_result;}
+static int ap_release(void){ap_stop_count++;return 1;}
+static const void *query_mock(uint32_t id,uint32_t v){
+ static const LumiLabAp ap={ap_request,ap_release};
+ assert(id==LUMI_LAB_AP&&v==1);
+ return ap_no_service?0:&ap;
+}
+static int ap_status(S5NetStatus *s){status_ok(s);s->wifi_up=ap_up;return 0;}
+static S5SchedHandle add_timer_ap(uint32_t ms,s5_sched_timer_cb cb,void *p){
+ assert(!ap_running&&ms==30&&cb==tick&&!p);ap_running=1;return 7;
+}
+static int del_timer_ap(S5SchedHandle h){assert(ap_running&&h==7);ap_running=0;return 0;}
+static int ap_listen(uint16_t port,s5_net_accept_cb accept,s5_net_event_cb evt,void *p){
+ assert(port==PORT&&accept==accept_phone&&evt==phone_event&&!p&&ap_up);++ap_listens;
+ return ap_bad_listener?-1:4;
+}
+static int ap_unlisten(int32_t l){assert(l==4);return 0;}
+static void check_hotspot(void){
+ const S5NetSvc fake_net={.get_status=ap_status,.tcp_listen=ap_listen,.tcp_unlisten=ap_unlisten};
+ const S5SchedSvc fake_sched={.add_timer=add_timer_ap,.del_timer=del_timer_ap};
+ const S5NetSvc *prior=net;net=&fake_net;sched=&fake_sched;
+ lumi_query=query_mock;listener=timer=peer=-1;
+ ap_no_service=1;toggle(NULL);assert(!enabled&&!ap_running&&!ap_start_count);
+ ap_no_service=0;ap_result=S5_NET_ERR_BUSY;toggle(NULL);assert(!enabled&&!ap_running&&!ap_owner);
+ ap_result=1;toggle(NULL);assert(ap_pending&&enabled&&ap_running);
+ step(3000);assert(!ap_listens);ap_up=1;step(30);assert(ap_listens==1&&listener==4&&!ap_pending);
+ toggle(NULL);assert(!enabled&&!ap_running&&ap_stop_count==1&&!ap_owner);
+ toggle(NULL);assert(enabled&&ap_listens==2&&!ap_owner&&ap_start_count==2);
+ toggle(NULL);assert(!ap_running&&ap_stop_count==1);
+ ap_up=0;ap_result=0;toggle(NULL);step(20001);assert(!enabled&&!ap_running&&ap_stop_count==1);
+ ap_result=1;toggle(NULL);toggle(NULL);assert(!enabled&&!ap_running&&ap_stop_count==2);
+ toggle(NULL);step(20001);assert(!enabled&&ap_stop_count==3);
+ toggle(NULL);ap_bad_listener=1;ap_up=1;step(30);assert(!enabled&&!ap_running&&ap_stop_count==4);
+ W(VA_REC_FLAG)=1;toggle(NULL);assert(!enabled&&!ap_running);W(VA_REC_FLAG)=0;
+ net=prior;sched=NULL;lumi_query=NULL;
+ fprintf(stderr,"PASS AP manual reuse, startup wait, cancel, timeout, busy, listener failure, recording guard\n");
+}
 int main(void){
  uintptr_t map[]={VA_HW_RUN_FLAG,VA_CB_SLOT,VA_REC_FLAG,VA_REC_STATE,VA_CFG_ACTIVE,
   VA_ACT_AE,VA_SL_AE,VA_ISO_BASE,VA_USER_ISO,VA_PHOTO_STYLE,VA_FOCUS_DIST,
@@ -211,6 +269,7 @@ int main(void){
  const S5KeySvc ks={.is_live_shooting_view=yes};
  const S5NetSvc ns={.tcp_send=send_bytes,.tcp_close=close_conn,.get_status=status_ok};
  sys=&os;ui=&screen;heap=&mm;key=&ks;net=&ns;
+ check_hotspot();
  /* A valid first word must not authorize a read past the bank boundary. */
  assert(!is_dram_ptr(0x3FEFFFFCu)&&!is_dram_ptr(0xBFEFFFFCu)&&!is_dram_ptr(0xFFEFFFFCu));
  W(VA_ZONE_PTR)=0x0DFFFFFCu;
@@ -246,19 +305,15 @@ int main(void){
  step(4200);receive_n(4);assert(auto_seq==(monitor?2u:0u)&&!allocs&&!owned);
  fprintf(stderr,"PASS Q short, release before start, replay guard, LVF pass, REC pass and idle diagnostics\n");
  if(vision){
-  static const S5PhotoSvc ps={.register_effect=watch,.unregister_effect=unwatch};
-  photos=&ps;
-  arm_photo(NULL);assert(photo_stage==1);arm_photo(NULL);assert(!photo_stage&&observer<0);
-  arm_photo(NULL);photo_since=clockms-60000u;step(30);assert(!photo_stage&&observer<0);
-  uint8_t *y=mmap(NULL,24000000,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS|MAP_32BIT,-1,0);
-  assert(y!=MAP_FAILED);
-  for(unsigned r=0;r<4000;r++)memset(y+6000*r,r<2000?32:192,6000);
-  S5PhotoPass shot={.action=S5_PHOTO_ACT_BAKE_FULL,.w=6000,.h=4000,.y_va=(uint32_t)(uintptr_t)y,.y_stride=6000,.is_est=1};
-  arm_photo(NULL);observe_photo(NULL,&shot);assert(photo_stage==1);
-  shot.is_est=0;observe_photo(NULL,&shot);assert(photo_stage==2&&!shot.modified);
-  assert(y[0]==32&&y[23999999]==192);munmap(y,24000000);
-  step(30);assert(!photo_stage&&observer<0&&!thumb[8]&&!allocs);
-  fprintf(stderr,"PASS single JPEG observer cancellation, timeout, decimation guard and immutable source\n");
+  static const S5FsSvc mock={.dir_list=folders,.read_all=picture_file};
+  static const S5SchedSvc jobs={.post_deferred=defer_pic};
+  photo_fs=&mock;sched=&jobs;
+  arm_photo(NULL);assert(photo_stage==PHOTO_JOB);arm_photo(NULL);run_pic();assert(!photo_stage);
+  arm_photo(NULL);photo_since=clockms-16000u;step(30);run_pic();assert(!photo_stage);
+  arm_photo(NULL);run_pic();assert(photo_stage==PHOTO_READY);
+  step(30);assert(!photo_stage&&!thumb[8]&&!allocs);
+  sched=NULL;
+  fprintf(stderr,"PASS deferred IMG2, cancellation, timeout and immutable source\n");
  }
  failed=1;start_hold();assert(!owned && !allocs);failed=0;
  press(S5_KEY_EV_RELEASE);W(VA_REC_FLAG)=1;assert(press(S5_KEY_EV_PRESS)==S5_KEY_PASS);assert(!owned);W(VA_REC_FLAG)=0;
