@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwitchLogR1 × Resolve 19 · 输入转换速查</title>
+<style>
+*{box-sizing:border-box}body{background:#111619;color:#edf1ef;margin:0;font:16px/1.75 "Microsoft YaHei",sans-serif}main{max-width:1040px;padding:36px 24px 84px;margin:auto}header{border-bottom:1px solid #374348;padding-bottom:24px}small,b,a{color:#92dfd0}small{letter-spacing:2px}h1{font-size:clamp(28px,5vw,45px);line-height:1.3;margin:14px 0}h2{font-size:22px;margin:32px 0 12px}p,li{color:#c6d0d2}strong{color:#ffcb75}label{display:block;font-size:14px;color:#abc2c4}select{display:block;margin-top:7px;background:#202b30;color:white;border:1px solid #526669;border-radius:6px;width:100%;padding:13px;font-size:16px}section{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:24px 0}article{padding:18px 22px;background:#1c262b;border-left:3px solid #92dfd0;margin:12px 0;overflow-wrap:anywhere}article p{margin:4px 0}code{font:14px/1.7 Consolas,monospace;color:#ffe0aa;overflow-wrap:anywhere}summary{cursor:pointer;color:#92dfd0;font-weight:bold}details{border-top:1px solid #38474c;padding:16px 0}li{margin:8px 0}footer{margin-top:32px;font-size:13px;color:#a5b7bd}a{margin-right:10px}table{width:100%;border-collapse:collapse}td,th{padding:6px 10px;border-bottom:1px solid #344348;text-align:left}ol{padding-left:23px}@media(max-width:650px){section{grid-template-columns:1fr}main{padding:22px 15px}article{padding:14px}table{font-size:13px}}
+</style>
+<main><p><strong>仅用于 R1 视频。旧版素材请用旧工具。Sony 和 DJI 的深暗部仍有偏差，不能用全局曝光补偿消除。</strong></p>
+<header><small>DC-S5　 /　 SWITCHLOGR1 4.1.0　 /　 RESOLVE 19</small>
+<h1>选拍摄曲线，查调色节点</h1>
+<p>用于一代 S5 的 G48 视频。按现有机内研究，原片先按 Panasonic V-Gamut 处理，仍需实拍色卡复核。默认按普通 DaVinci YRGB 项目、SDR 监看设计。先在新测试项目使用，避免重复套用自动色彩管理。</p></header>
+<section><label>相机实际使用的曲线<select id="src"></select></label><label>我要得到的图像<select id="dst"></select></label></section>
+<p id="gray"></p>
+<article><b>01　统一曲线</b><p id="lut"></p><p id="note"></p></article>
+<article><b>02　色彩空间转换 / Color Space Transform</b>
+<table><tr><th>参数</th><th>Color Space</th><th>Gamma</th></tr>
+<tr><td>输入</td><td>Panasonic V-Gamut</td><td>Panasonic V-Log</td></tr>
+<tr><td>输出</td><td id="gamut"></td><td id="gamma"></td></tr></table>
+<p>色调映射和色域映射都选 None。关闭 Apply Forward OOTF、Apply Inverse OOTF。此处保持场景参照，不做显示渲染。</p></article>
+<article><b id="next"></b><p id="finish"></p></article>
+<h2>第一次配置</h2>
+<ol><li>解压后，进项目设置 → 色彩管理 → 打开 LUT 文件夹。将整个 <code>SwitchLogR1_G48</code> 文件夹复制进去，更新 LUT 列表。Windows 默认位置为 <code>C:&#92;ProgramData&#92;Blackmagic Design&#92;DaVinci Resolve&#92;Support&#92;LUT</code>。</li>
+<li>新建普通 <strong>DaVinci YRGB</strong> 项目。常规调色建议时间线色彩空间设为 DaVinci Wide Gamut / DaVinci Intermediate。关闭额外输入、监看和输出 LUT。现有 RCM 或 ACES 项目不要直接套用这套节点。</li>
+<li>素材属性 → 数据电平先用 Auto，和实拍灰卡、波形核对。确认原片是全范围且 Auto 误判时才选 Full。转码片可能是 Video。不要因为 MOV 写了 BT.709 或 V-Log 就推断真实曲线。</li>
+<li>调色页创建串行节点。第一个只放输入 LUT，第二个放 CST。可先将同一曲线的片段编组，把这两步放在组前剪辑，逐镜头调色留在剪辑节点。若所有片段最终都进入 DWG / Intermediate，最后的输出 CST 可共用一次。字幕、图形和其他色彩空间的素材需另行处理。</li>
+<li>保存为静帧或 PowerGrade，按拍摄曲线命名。下次同类素材直接复用。不要直接在已有调色的片段上覆盖整套节点。</li></ol>
+<details open><summary>为什么不能直接套品牌还原 LUT？</summary>
+<p>G48 改变亮度编码，色域仍按 V-Gamut。先分通道反解实际曲线，在线性光下换基色，再编码为目标伽马。直接把原片当成 REDWideGamutRGB、AWG 或 S-Gamut3.Cine，灰阶可能正常，彩色仍会偏移。转换不会改变传感器光谱响应或生成 RAW。</p>
+<p id="direct"></p>
+<p>目标品牌在某些 Resolve 版本中可能没有完整的 CST 配对。缺少指定选项时回到 DWG 工作流，或使用有明确输入输出规范的官方变换。不要用名字相似的曲线替代。D-Log、D-Log M、D-Cinelike 各自不同。</p></details>
+<details><summary>Studio 可选方案 A · 一步进 DWG</summary>
+<p>把 <code>Studio/SwitchLogR1_G48_to_DWG.dctl</code> 放在 LUT 目录，重启 Resolve。调色页添加 Resolve FX Color → DCTL，选择文件，再从 S5 Input 选择实际曲线。默认是原厂 V-Log。该节点直接输出 DWG / DaVinci Intermediate，替换常规流程的 01 和 02，不要重复用 LUT。若要进品牌空间，再从 DWG / Intermediate 做一次 CST。此方案保留有符号浮点值，适合彩色高光或负值检查。</p></details>
+<details><summary>Studio 可选方案 B · 按 XMP 批量匹配输入 LUT</summary>
+<p>先安装七个 LUT。将 Studio/Scripts 下两份 Python 文件放入 Resolve 的 Fusion/Scripts/Color 目录并重启。Windows 全用户路径为 <code>%PROGRAMDATA%&#92;Blackmagic Design&#92;DaVinci Resolve&#92;Fusion&#92;Scripts&#92;Color</code>。需要 Resolve Python 脚本环境。先复制时间线并确认使用本地独立调色版本。接口无法保证识别所有手动调色，请在待处理片段的剪辑节点中准备空的第一个节点，标签严格命名为 <code>SWITCHLOGR1</code>，第二节点使用上面的 CST。此方案不用组前输入转换，也不用 DCTL。</p>
+<p>工作区 → 脚本 → SwitchLogR1_Preview，查看控制台。确认后运行 SwitchLogR1_Apply。脚本扫描当前时间线所有视频轨，只处理首节点有指定标签、未挂 LUT 且接口未检出其他工具、源文件与同名 XMP 匹配的片段。校验原名、后缀、大小、G48 和色域。不会自动修改项目设置、生成 CST 或保存项目。若脚本不可用，改用普通节点方案。</p>
+<p>卡上原名和配套工具生成的后缀名都支持。需要导入副本时可用 <code>python -X utf8 import_switchlog.py E:/ D:/Footage/S5-A --dry-run</code>，核对后去掉 --dry-run。只导入有有效 XMP 的片段，不可用来替代整卡备份。</p></details>
+<details open><summary>用示波器验收</summary>
+<p>把 Test 目录的目标曲线 PNG 与 Reference_VLog.png 放入同一普通 YRGB 测试时间线，按 Full 读入。只给目标 PNG 加节点 01。用 RGB Parade 比较两张图的上方灰阶和下方色块，先不要加输出 CST。上方从左数第 8 格是 18% 灰，转后约 433/1023。进入 DWG / Intermediate 后约 344/1023。示波器量程应设为完整 10-bit。只有波形接近时再加显示变换。</p>
+<p>灰阶线性值从左到右为 0、0.002、0.005、0.01、0.02、0.045、0.09、0.18、0.36、0.72、0.9、1.44、2.88、5.76、11.52、15.3。下方为六个合成彩块、暖色和中灰，用于发现通道错误，不代表标准色卡。</p>
+<p>本包针对 G48 视频和全范围 10-bit 模型。不能用于 G28 照片、已转过品牌色域的素材或烘焙还原 LUT 的成片。测试图只能检查软件链路，实拍仍需同灯光、固定 ISO 和白平衡对照。常规 LUT 的域是 0–1，超域值、截断高光和压缩损失无法逆转。</p></details>
+<footer>核对本机 Resolve 19.0 手册第 217、3278–3283、3340–3344 页及 Developer/LUT、DaVinciCTL、Scripting。未在本机 Resolve 内实际加载或导出。<br>
+<a href="https://documents.blackmagicdesign.com/UserManuals/DaVinci-Resolve-20-Colorist-Guide.pdf#page=305">Blackmagic 调色指南</a>
+<a href="https://documents.blackmagicdesign.com/InformationNotes/DaVinci_Resolve_17_Wide_Gamut_Intermediate.pdf">DWG / Intermediate</a>
+<a href="https://pro-av.panasonic.net/en/cinema_camera_varicam_eva/support/pdf/VARICAM_V-Log_V-Gamut.pdf">Panasonic V-Log / V-Gamut</a></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const inputs=[
+['原厂 Panasonic V-Log','',128,433,0],
+['ARRI LogC3 EI 800','ARRI_LogC3_EI800',95,400,0],
+['ARRI LogC4','ARRI_LogC4',95,285,0],
+['RED Log3G10','RED_Log3G10',94,341,0],
+['Sony S-Log3','Sony_S-Log3',95,420,0],
+['Canon Log 3','Canon_C-Log3',128,351,0],
+['Nikon N-Log','Nikon_N-Log',127,372,0],
+['DJI D-Log','DJI_D-Log',95,408,0]];
+const targets=[['常规调色 → SDR Rec.709','DaVinci Wide Gamut','DaVinci Intermediate'],['RED IPP2 输入','REDWideGamutRGB','RED Log3G10'],['ARRI 第三代','ARRI Wide Gamut 3','ARRI LogC3 / EI 800'],['ARRI 第四代','ARRI Wide Gamut 4','ARRI LogC4'],['Sony 电影色域','Sony S-Gamut3.Cine','Sony S-Log3'],['Canon 电影色域','Canon Cinema Gamut','Canon Log 3'],['Nikon N-Log','Rec.2020','Nikon N-Log'],['DJI D-Log','DJI D-Gamut','DJI D-Log']];
+inputs.forEach((a,i)=>$('src').add(new Option(a[0],i)));targets.forEach((a,i)=>$('dst').add(new Option(a[0],i)));
+function update(){
+ const [name,slug,black,gray,ev]=inputs[+$('src').value],j=+$('dst').value,t=targets[j];
+ $('gray').textContent='原片模型参考　黑位 '+black+'　/　18% 灰 '+gray+'　（10-bit，四舍五入）';
+ $('lut').textContent=slug?'SwitchLogR1_G48 / S5_'+slug+'_to_VLog.cube':'跳过此节点。原厂素材直接进入 02。';
+ $('note').textContent=slug?'输出为 V-Gamut / V-Log。已按 G48 表反解，额外曝光补偿为 0 EV。':'只用于确认是真正的原厂 V-Log 素材。';
+ $('gamut').textContent=t[1];$('gamma').textContent=t[2];
+ $('next').textContent=j?'03　进入目标品牌工作流':'03　调色　→　04　输出 CST';
+ $('finish').textContent=j?'此时仍为 Log。接入明确要求 '+t[1]+' / '+t[2]+' 的 LUT 或变换。若该 LUT 已输出 Rec.709，不要再叠加一次显示变换。':'在 DWG / Intermediate 中调色。最后用 CST 从同一空间转到 Rec.709 / Gamma 2.4。SDR 监看可先选 DaVinci 色调映射和 Saturation Compression 色域压缩，再按监视器校准调整。';
+ $('direct').textContent='不用专用 LUT 的近似方案：CST 输入 Panasonic V-Gamut，输入 Gamma 选 '+name+'，输出按上表。'+(ev?'按项目模型，需在反解后的线性域乘以 '+(name.startsWith('Sony')?'1/0.82':name.startsWith('DJI')?'1/0.94':'1/0.88')+'，约 +'+ev+' EV。不要直接在 Log 码值上相加。':'无需按 k 额外补偿。')+' 实际 G48 分段和厂商解析曲线仍有差异。';
+}
+$('src').value='3';$('src').onchange=$('dst').onchange=update;update();
+</script></html>

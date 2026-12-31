@@ -11,6 +11,10 @@ gcc -std=gnu11 -O1 -g -Wall -Wextra -Werror -no-pie -ffunction-sections -fdata-s
     -IAIDIAG/Luminol/sdk/include -IAIDIAG/Luminol/sdk/include/generated -IAIDIAG/Luminol/loader -IAIDIAG/Luminol/core \
     AIDIAG/Luminol/tests/test_aimic_q.c AIDIAG/Luminol/sdk/src/s5_key.c -o build/qtest
 build/qtest
+gcc -std=gnu11 -O1 -g -Wall -Wextra -Werror -no-pie -fno-omit-frame-pointer \
+    -fsanitize=address,undefined -DS5_HOST_TEST -IAIDIAG/Luminol/sdk/include \
+    AIDIAG/Luminol/tests/test_lumi_playback.c -pthread -o build/playback_test
+timeout 10 build/playback_test
 export S5_HOSTMIC="$PWD/build/hostmic"
 if [[ "${1:-}" == "--build-only" ]]; then
     echo "Built $S5_HOSTMIC"

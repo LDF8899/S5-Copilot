@@ -1,7 +1,7 @@
 # Collect just the diagnostic files. No recordings, credentials, private app databases or media.
-param([string]$Card="E:",[string]$Sdk=$env:ANDROID_HOME)
+param([string]$Card="E:",[string]$Sdk=$env:ANDROID_HOME,[switch]$Trial)
 $ErrorActionPreference='Stop'
-if(!$Sdk){$Sdk='D:\Android\sdk'}
+if(!$Sdk){$Sdk=if(Test-Path 'C:\Android\sdk\platform-tools\adb.exe'){'C:\Android\sdk'}else{'D:\Android\sdk'}}
 $adb=Join-Path $Sdk 'platform-tools\adb.exe'
 $dir=Join-Path $PSScriptRoot ("..\.local\lumi-tests\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -16,7 +16,8 @@ if($vol -and $vol.FileSystemLabel -eq 'LUMIX' -and (Test-Path -LiteralPath "$Car
 }else{ Write-Warning 'No LUMIX card log found.' }
 if(Test-Path -LiteralPath $adb){
     $log='LUMI-060.jsonl'
-    $folder='/sdcard/Android/data/cn.s5.voice.lumi/files'
+    $package=if($Trial){'cn.s5.voice.lumi.trial'}else{'cn.s5.voice.lumi'}
+    $folder="/sdcard/Android/data/$package/files"
     foreach($name in @("$log.1",$log)){
         & $adb shell test -f "$folder/$name"
         if($LASTEXITCODE -eq 0){

@@ -108,7 +108,7 @@ def extend_curve_test(path):
     assert not toggle(0)
     publish(orig)
     assert label() == "V-Log"
-    print("[PASS] DuoLog: 7 G48 packets, receipts, labels, REC lock, LUT isolation and V-Log restore")
+    print("[PASS] SwitchLog: 7 G48 packets, receipts, labels, REC lock, LUT isolation and V-Log restore")
 """
     path.write_text(text.replace(anchor, extra + anchor), encoding="utf8")
     routes = path.with_name("lc3curve_routes.py")
@@ -129,6 +129,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("package", type=Path, help="Extracted S5 Assistant 4.1.0 Full directory")
     ap.add_argument("--name", default="copilot410", help="New directory name under .local")
+    ap.add_argument("--switchlog-r1", action="store_true",
+                    help="Stage the isolated experimental SwitchLog R1 video tables")
     args = ap.parse_args()
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.name):
         ap.error("Invalid local build name")
@@ -143,6 +145,11 @@ def main():
         raise ValueError("Wrong runtime")
     for item in manifest["files"]:
         verify(payload / item["path"], item["sha256"])
+    curve_src = ROOT / "dev"
+    if args.switchlog_r1:
+        from switchlog_r1 import make, SRC as r1_src
+        make()
+        curve_src = r1_src
     root = ROOT / ".local" / args.name
     root.mkdir(parents=True, exist_ok=False)
     with zipfile.ZipFile(archive) as z:
@@ -156,8 +163,8 @@ def main():
     port_plugin(folder, "logprobe", "logprobe")
     # Multi-curve fork of upstream lc3curve (ARRI LogC3 default, plus LogC4,
     # RED Log3G10, Sony S-Log3, Canon C-Log3, Nikon N-Log, DJI D-Log).
-    shutil.copyfile(ROOT / "dev/lc3curve_multi.c", folder / "lc3curve.c")
-    shutil.copyfile(ROOT / "dev/lc3curve_curves.h", folder / "lc3curve_curves.h")
+    shutil.copyfile(curve_src / "lc3curve_multi.c", folder / "lc3curve.c")
+    shutil.copyfile(curve_src / "lc3curve_curves.h", folder / "lc3curve_curves.h")
     shutil.copyfile(ROOT / "dev/lc3curve_marks.h", folder / "lc3curve_marks.h")
     shutil.copyfile(ROOT / "dev/lc3curve_clips.h", folder / "lc3curve_clips.h")
     extend_curve_test(folder.parent / "tools/test_lc3curve_qemu.py")

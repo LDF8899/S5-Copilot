@@ -25,6 +25,8 @@ public final class LinkService extends Service {
     volatile Socket socket;
     volatile int generation;
     boolean online;
+    LinkPhase phase=LinkPhase.IDLE;
+    String recovery="";
     int clips;
     String status="等待连接",pin="",assistant="",question="",answer="";
     SharedPreferences prefs;
@@ -97,6 +99,10 @@ public final class LinkService extends Service {
         return START_NOT_STICKY;
     }
     synchronized void end(String reason){
+        end(reason,"");
+    }
+    synchronized void end(String reason,String advice){
+        phase=LinkPhase.IDLE;recovery=advice;
         ++generation;online=false;Socket s=socket;socket=null;
         FieldLog closing=diagnostic;diagnostic=null;preview.replace(null);
         if(closing!=null)closing.event("stop");
@@ -116,6 +122,7 @@ public final class LinkService extends Service {
     }
     void startLink(boolean test){
         final int g=++generation;online=true;
+        phase=LinkPhase.WIFI;recovery="";
         boolean enabled=prefs.contains("key")&&prefs.getBoolean("enabled",false);
         ai=!test&&enabled?new DeepSeek(this,g,prefs):null;
         final Receiver.Assistant session=test?localDemo(g):enabled?ai:localMeter(g);
@@ -129,10 +136,13 @@ public final class LinkService extends Service {
         final FieldLog diag=diagnostic;
         status=direct?"请在系统弹窗中连接相机…":"正在连接…";changed();
         new Thread(()->{
+            final LinkPhase[] progress={LinkPhase.WIFI};
             try(Socket s=new Socket()){
-                if(diag!=null)diag.event("start","build","lumi-0.7.2","direct",direct,"cloud",session instanceof DeepSeek);
+                if(diag!=null)diag.event("start","build","lumi-0.7.6","direct",direct,"cloud",session instanceof DeepSeek);
                 Network w=direct?ap.open():wifi();
                 synchronized(this){if(g!=generation)return;socket=s;}
+                progress[0]=LinkPhase.SOCKET;
+                main.post(()->{if(g==generation){phase=LinkPhase.SOCKET;status="正在联系相机";changed();}});
                 w.bindSocket(s);
                 s.connect(new InetSocketAddress("192.168.54.1",53515),5000);
                 if(g!=generation)return;
@@ -165,6 +175,8 @@ public final class LinkService extends Service {
                     }
                     public void event(String name,int size){
                         if(g!=generation)return;
+                        if(name.equals("check"))progress[0]=LinkPhase.CHECK;
+                        if(name.equals("ready"))progress[0]=LinkPhase.READY;
                         if(diag!=null){
                             if(name.equals("ping")||name.equals("ready"))diag.network(name);
                             else diag.event("voice".equals(name)?"transfer":name,"bytes",size);
@@ -172,6 +184,8 @@ public final class LinkService extends Service {
                         if(name.equals("ping")||name.equals("reply")||name.equals("speech")||name.equals("complete"))return;
                         main.post(()->{
                         if(g!=generation)return;
+                        if(name.equals("check"))phase=LinkPhase.CHECK;
+                        if(name.equals("ready"))phase=LinkPhase.READY;
                         pin=name.equals("check")?code:"";
                         status=name.equals("check")?"核对配对码":name.equals("ready")?"已连接":"正在接收…";
                         changed();
@@ -182,12 +196,11 @@ public final class LinkService extends Service {
                     });}
                 },session,!test,!test&&diag!=null);
             }catch(Exception e){
-                if(diag!=null&&g==generation)diag.event("disconnect","cause",e.getClass().getSimpleName());
-                String msg=e instanceof CameraWifi.Problem?e.getMessage():e instanceof SocketTimeoutException?"连接超时":e instanceof EOFException?"相机已断开":
-                    e.getMessage()!=null&&e.getMessage().startsWith("请连接")?"请先连接相机热点":"连接中断或不可用";
+                LinkPhase failed=progress[0];
+                if(diag!=null&&g==generation)diag.event("disconnect","cause",e.getClass().getSimpleName(),"phase",failed.name());
                 main.post(()->{if(g==generation){
-                    android.util.Log.i("S5Link","closed "+e.getClass().getSimpleName());
-                    end(diag!=null&&diag.failed?"日志写入失败，请检查存储":msg);
+                    android.util.Log.i("S5Link","closed "+failed+" "+e.getClass().getSimpleName());
+                    end(failed.failure(e),failed.recovery()+(diag!=null&&diag.failed?" 日志写入失败，请检查存储。":""));
                 }});
             }
         },"S5Receiver").start();

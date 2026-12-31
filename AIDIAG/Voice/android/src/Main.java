@@ -29,6 +29,13 @@ public final class Main extends Activity {
     ImageView photo;
     TextView photoHint;
     Button attach,discard;
+    Button choose;
+    LinkService pickerOwner;
+    int pickerGeneration;
+    long pickerToken;
+    boolean loadingPhoto;
+    final Runnable photoTick=this::paintPhoto;
+    Button reviewOnce;
     CheckBox logSession;
     TextView route;
     SharedPreferences ap;
@@ -196,7 +203,19 @@ public final class Main extends Activity {
         resetAssistant();
         label(assistant,"长按机身 Q 说话，松开发送。短按 Q 打开快捷菜单，LVF 保留原功能。",13,MUTED,8);
         LinearLayout vision=box(col);
-        heading(vision,"单张构图点评   ·   实验");
+        heading(vision,"单张构图点评");
+        reviewOnce=button(vision,"允许一次机身回放点评",PRIMARY,v->{
+            DeepSeek owner=link==null?null:link.ai;
+            if(owner==null||!owner.playbackEnabled())return;
+            if(owner.reviewSeconds()>0){owner.armReview(false);paintPhoto();return;}
+            new AlertDialog.Builder(this).setTitle("允许下一次回放点评？")
+                .setMessage("60 秒内，在卡 1 的 RAW 详情页长按 Q 说话，松开后将该张缩略图、拍摄参数和语音发送给 DeepSeek，可能产生费用。仅允许一次。")
+                .setNegativeButton("取消",null).setPositiveButton("允许一次",(d,w)->{
+                    if(link!=null&&link.ai==owner&&link.preview.peek()==null)owner.armReview(true);
+                    paintPhoto();
+                }).show();
+        });
+        choose=button(vision,"从手机相册选择 JPEG",SOFT,v->choosePhoto());
         photo=new ImageView(this);photo.setScaleType(ImageView.ScaleType.FIT_CENTER);
         photo.setBackground(bg(0xff08090c,12));add(vision,photo,192,12);
         photoHint=label(vision,"",14,MUTED,9);
@@ -255,14 +274,54 @@ public final class Main extends Activity {
         label(lab,"视觉诊断 · 手机无需连接热点。相机开启视觉诊断后退出菜单，对准色块。每张停留 5 秒，拍一张后轻点手机换色。三张拍完进相册。",13,MUTED,14);
         button(lab,"打开三张视觉测试卡",SOFT,v->visionCards());
         label(lab,"从最新照片开始，每隔 2 秒按一次方向键。左、左、右、右、左、右。退出回放，在机身结束诊断并等待已保存。",13,MUTED,10);
-        label(tools,"LUMI    /    0.7.2      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
+        label(tools,"LUMI    /    0.7.6      ·      DC-S5",12,MUTED,21).setGravity(Gravity.CENTER);
         updateClip();paintMeter();refreshTools();
+    }
+    void choosePhoto(){
+        if(loadingPhoto)return;
+        if(link==null||link.phase!=LinkPhase.READY){toast("请先完成相机配对");return;}
+        if(Build.VERSION.SDK_INT<26){toast("选图需要 Android 8 或更新版本");return;}
+        if(link.ai!=null)link.ai.armReview(false);
+        pickerOwner=link;pickerGeneration=link.generation;pickerToken++;
+        // Revoke before leaving the app, even if the user cancels the new selection.
+        link.preview.replace(null);paintPhoto();
+        try{
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("image/jpeg")
+                .putExtra(Intent.EXTRA_LOCAL_ONLY,true),19);
+        }catch(ActivityNotFoundException e){pickerOwner=null;toast("未找到系统选图器");}
+    }
+    void readSelection(android.net.Uri uri){
+        LinkService owner=pickerOwner;pickerOwner=null;
+        final int gen=pickerGeneration;
+        final long token=pickerToken;
+        if(owner==null||owner.generation!=gen||owner.phase!=LinkPhase.READY||
+            !"content".equals(uri.getScheme())){toast("连接已变化，请重新选图");return;}
+        loadingPhoto=true;paintPhoto();
+        new Thread(()->{
+            try(InputStream in=getContentResolver().openInputStream(uri)){
+                if(in==null)throw new IOException();
+                Preview picked=new Preview(in,token);
+                runOnUiThread(()->{
+                    if(isDestroyed()||token!=pickerToken)return;
+                    loadingPhoto=false;
+                    if(owner.generation!=gen||owner.phase!=LinkPhase.READY){paintPhoto();return;}
+                    owner.preview.replace(picked);owner.changed();
+                });
+            }catch(IOException|RuntimeException e){
+                runOnUiThread(()->{
+                    if(isDestroyed()||token!=pickerToken)return;
+                    loadingPhoto=false;paintPhoto();
+                    if(owner.generation==gen)toast("无法读取，请选 32 MB 以内、长边不超过 8192 像素的 JPEG");
+                });
+            }
+        },"LumiPhoto").start();
     }
     void approvePhoto(){
         if(link==null||link.ai==null)return;
         Preview p=link.preview.peek();if(p==null)return;
         if(link.preview.approved(android.os.SystemClock.elapsedRealtime())){
-            link.preview.replace(p);paintPhoto();return;
+            link.preview.revoke(p);paintPhoto();return;
         }
         new AlertDialog.Builder(this).setTitle("下一问发送这张预览？")
             .setMessage("60 秒内下一次长按 Q 提问时，将缩略图、拍摄参数和问题发给 DeepSeek，可能产生费用。请核对照片。")
@@ -273,17 +332,29 @@ public final class Main extends Activity {
             }).show();
     }
     void paintPhoto(){
+        photo.removeCallbacks(photoTick);
         Preview p=link==null?null:link.preview.peek();
         boolean ready=p!=null&&link.ai!=null;
-        boolean armed=ready&&link.preview.approved(android.os.SystemClock.elapsedRealtime());
+        int left=ready?link.preview.remaining(android.os.SystemClock.elapsedRealtime()):0;
+        boolean armed=left>0,busy=ready&&link.preview.busy();
+        boolean playback=link!=null&&link.phase==LinkPhase.READY&&link.ai!=null&&link.ai.playbackEnabled()&&!loadingPhoto;
+        int seconds=playback?link.ai.reviewSeconds():0;
+        reviewOnce.setVisibility(playback&&p==null?View.VISIBLE:View.GONE);
+        reviewOnce.setText(seconds>0?"撤销回放授权 · "+seconds+" 秒":"允许一次机身回放点评");
+        if((armed||seconds>0)&&photo.isAttachedToWindow())photo.postDelayed(photoTick,1000);
+        choose.setEnabled(!loadingPhoto&&!busy);
+        choose.setText(loadingPhoto?"正在读取照片…":p==null?"从手机相册选择 JPEG":"换一张照片");
         photo.setImageBitmap(p==null?null:p.bitmap);
         photo.setVisibility(p==null?View.GONE:View.VISIBLE);
         discard.setVisibility(p==null?View.GONE:View.VISIBLE);
-        attach.setVisibility(ready?View.VISIBLE:View.GONE);
+        discard.setText(busy?"取消点评":"清除预览");
+        attach.setVisibility(ready&&!busy?View.VISIBLE:View.GONE);
         attach.setText(armed?"撤销本次授权":"下一问附带这张图");
-        photoHint.setText(p==null?"拍完等写卡灯灭，在相机「lumi助手」选「发送卡1最新照片缩略图和参数」。按文件编号选择，不跟随回放翻页。":
+        photoHint.setText(loadingPhoto?"正在本机生成缩略图，不会自动上传。":p==null?"PB03 回放需在语音设置中开启并重新连接。卡 1 RAW 详情页显示编号后长按 Q，松开发送。也可从手机选图。":
             p.label+"  ·  "+p.bitmap.getWidth()+"×"+p.bitmap.getHeight()+"\n"+p.settings+"\n"+
-            (armed?"已授权一次，60 秒内长按 Q 提问。":ready?"仅本机预览，确认后随下一问上传缩略图和参数。":"本地预览。请启用 DeepSeek 后重新连接。"));
+            (busy?"本次提问已绑定这张照片。取消后将丢弃结果，已发送的数据无法撤回。":
+             armed?"剩余 "+left+" 秒 · 回到拍摄取景，长按 Q 说话并松开，需在倒计时内开始接收录音。":
+             ready?"仅本机预览，确认后随下一问上传缩略图和参数。":"本地预览。请启用 DeepSeek 后重新连接并选图。"));
     }
     void exportLog(){
         if(online){toast("请先断开连接");return;}
@@ -450,6 +521,8 @@ public final class Main extends Activity {
         if(android.os.Build.VERSION.SDK_INT>=26)key.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
         add(p,key,56,10);
         CheckBox use=new CheckBox(this);use.setText("开启语音问答");use.setChecked(!saved||enabled());add(p,use,-2,8);
+        CheckBox pb=new CheckBox(this);pb.setText("PB03 机身回放点评（需新版插件，重连生效）");
+        pb.setChecked(prefs.getBoolean("pb03",false));add(p,pb,-2,4);
         CheckBox remote=new CheckBox(this);remote.setText("用 DeepSeek 云端朗读（另计费）");
         remote.setChecked(prefs.getBoolean("remote",false));add(p,remote,-2,4);
         label(p,"默认使用系统离线中文语音。仅当相机请求朗读时合成，声音由机身播放。",13,MUTED,4);
@@ -471,7 +544,7 @@ public final class Main extends Activity {
             try{
                 if(!k.isEmpty())Vault.save(prefs,k);
                 if(use.isChecked()&&!Vault.load(prefs).matches("[!-~]{12,512}"))throw new IOException();
-                if(!prefs.edit().putBoolean("enabled",use.isChecked()).putBoolean("remote",remote.isChecked()).commit())throw new IOException();
+                if(!prefs.edit().putBoolean("pb03",pb.isChecked()).putBoolean("enabled",use.isChecked()).putBoolean("remote",remote.isChecked()).commit())throw new IOException();
                 resetAssistant();dialog.dismiss();renderLink();
             }catch(Exception e){toast("密钥保存或读取失败，请重新填写");}
         });
@@ -517,14 +590,14 @@ public final class Main extends Activity {
         controls(true);
         online=l.online;
         status.setText(l.status);show(codeText,l.pin);
-        connect.setText(online?"断开连接":enabled()?"连接相机   ·   DeepSeek":"连接相机   ·   本地测光");
+        connect.setText(online?(l.phase==LinkPhase.READY?"断开连接":"取消连接"):enabled()?"连接相机   ·   DeepSeek":"连接相机   ·   本地测光");
         if(!sessionKey.equals(String.valueOf(l.generation))){
             sessionKey=String.valueOf(l.generation);
             if(online)pinned=null;
         }
         Meter now=l.readings.isEmpty()?null:l.readings.get(0);
         if(latest!=now){latest=now;paintMeter();}
-        badge.setText(online?(l.pin.isEmpty()?"连接会话":"正在配对"):"未连接");
+        badge.setText(l.phase.badge);
         badge.setTextColor(online?BLUE:MUTED);
         refreshTools();
         paintPhoto();
@@ -533,9 +606,8 @@ public final class Main extends Activity {
         settings.setText(online?"断开连接后可设置":"设置 DeepSeek");
         boolean direct=ap.getBoolean("direct",false);
         network.setText(direct?"专用 Wi-Fi 已启用 · 设置":"设置相机专用 Wi-Fi");
-        hint.setText(!online?(direct?"在机身「lumi助手」开启助手与热点，直接点连接，允许系统弹窗。":"在机身「lumi助手」开启助手与热点。初次使用建议先设置专用 Wi-Fi。"):
-            !l.pin.isEmpty()?"两端一致时，在相机上选「配对码一致，允许连接」。":
-            "长按 Q 说话，松开发送。短按 Q 打开快捷菜单。");
+        hint.setText(online?l.phase.hint:!l.recovery.isEmpty()?l.recovery:
+            direct?"在机身「lumi助手」开启助手与热点，直接点连接，允许系统弹窗。":"在机身「lumi助手」开启助手与热点。初次使用建议先设置专用 Wi-Fi。");
         if(l.assistant.isEmpty())resetAssistant();else aiState.setText(l.assistant);
         show(question,l.question);show(answer,l.answer);
         if(lastClip!=l.clips){lastClip=l.clips;updateClip();}
@@ -580,6 +652,7 @@ public final class Main extends Activity {
     }
     protected void onStop(){
         route.removeCallbacks(refreshRoute);
+        photo.removeCallbacks(photoTick);
         photo.setImageBitmap(null);
         if(link!=null){link.observer=null;link=null;}
         if(bound){unbindService(binding);bound=false;}
@@ -587,6 +660,11 @@ public final class Main extends Activity {
     }
     protected void onActivityResult(int r,int result,Intent data){
         super.onActivityResult(r,result,data);
+        if(r==19){
+            if(result==RESULT_OK&&data!=null&&data.getData()!=null)readSelection(data.getData());
+            else pickerOwner=null;
+            return;
+        }
         if((r!=7&&r!=8)||result!=RESULT_OK||data==null||data.getData()==null)return;
         File source=r==8?FieldLog.path(this):last;
         new Thread(()->{

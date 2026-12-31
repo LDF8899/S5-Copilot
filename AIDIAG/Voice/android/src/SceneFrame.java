@@ -53,16 +53,19 @@ final class SceneFrame {
     }
 
     static SceneFrame jpeg(long token,byte[] jpg,boolean verifiedStandard) throws IOException {
-        if(Build.VERSION.SDK_INT<26||jpg==null||jpg.length<4||jpg.length>32*1024*1024||
-                (jpg[0]&255)!=255||(jpg[1]&255)!=216||(jpg[jpg.length-2]&255)!=255||
-                (jpg[jpg.length-1]&255)!=217)throw new IOException("需要完整 JPEG");
+        return jpeg(token,jpg,jpg==null?0:jpg.length,verifiedStandard);
+    }
+    static SceneFrame jpeg(long token,byte[] jpg,int length,boolean verifiedStandard) throws IOException {
+        if(Build.VERSION.SDK_INT<26||jpg==null||length<4||length>jpg.length||length>32*1024*1024||
+                (jpg[0]&255)!=255||(jpg[1]&255)!=216||(jpg[length-2]&255)!=255||
+                (jpg[length-1]&255)!=217)throw new IOException("需要完整 JPEG");
         BitmapFactory.Options opts=new BitmapFactory.Options();
         opts.inJustDecodeBounds=true;
-        BitmapFactory.decodeByteArray(jpg,0,jpg.length,opts);
+        BitmapFactory.decodeByteArray(jpg,0,length,opts);
         int longest=Math.max(opts.outWidth,opts.outHeight);
         if(!"image/jpeg".equals(opts.outMimeType)||Math.min(opts.outWidth,opts.outHeight)<1||
                 longest>8192)throw new IOException("不支持的照片尺寸");
-        ExifInterface ex=new ExifInterface(new ByteArrayInputStream(jpg));
+        ExifInterface ex=new ExifInterface(new ByteArrayInputStream(jpg,0,length));
         int orient=ex.getAttributeInt(ExifInterface.TAG_ORIENTATION,1);
         if(orient==ExifInterface.ORIENTATION_UNDEFINED)orient=1;
         if(orient<1||orient>8)throw new IOException("照片方向异常");
@@ -70,7 +73,7 @@ final class SceneFrame {
         opts.inPreferredColorSpace=ColorSpace.get(ColorSpace.Named.SRGB);
         opts.inSampleSize=1;
         while(longest>1536*opts.inSampleSize)opts.inSampleSize*=2;
-        Bitmap decoded=BitmapFactory.decodeByteArray(jpg,0,jpg.length,opts);
+        Bitmap decoded=BitmapFactory.decodeByteArray(jpg,0,length,opts);
         if(decoded==null)throw new IOException("照片解码失败");
         int w=decoded.getWidth(),h=decoded.getHeight();
         float scale=Math.min(1f,768f/Math.max(w,h));

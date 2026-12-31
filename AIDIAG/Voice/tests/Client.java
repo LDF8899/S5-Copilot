@@ -5,15 +5,20 @@ import java.nio.file.*;
 import java.util.Arrays;
 
 public class Client {
-    static int clips,periodic,pictures;
+    static int clips,periodic,pictures,started;
     public static void main(String[] args) throws Exception {
         File d=new File(args[1]);
-        boolean auto=args.length==3&&args[2].equals("auto");
-        boolean meter=auto||(args.length==3&&args[2].equals("manual"));
+        boolean playback=args.length>=3&&args[2].equals("playback");
+        boolean auto=args.length>=3&&args[2].equals("auto");
+        boolean meter=playback||auto||(args.length>=3&&args[2].equals("manual"));
+        boolean legacy=meter&&args.length==4&&args[3].equals("img2");
         try(Socket s=new Socket("127.0.0.1",Integer.parseInt(args[0]))){
             try {
                 Receiver.receive(s,d,"123456",new Receiver.Events(){
-                    public void event(String s,int n){System.out.println(s+" "+n);}
+                    public void event(String s,int n){
+                        if(args.length>=3&&s.equals("voice")&&started!=clips+1)throw new AssertionError("late voice reservation");
+                        System.out.println(s+" "+n);
+                    }
                     public void picture(byte[] y){
                         if(!meter||++pictures!=1||y.length!=56||y[36]!=1||
                             java.nio.ByteBuffer.wrap(y).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(32)!=1200950||
@@ -37,7 +42,8 @@ public class Client {
                             System.out.println("PASS clip "+id+" ("+n+" bytes)");
                         }catch(Exception ex){throw new RuntimeException(ex);}
                     }
-                },args.length==3?new Receiver.Assistant(){
+                },args.length>=3?new Receiver.Assistant(){
+                    public void voiceStarted(){started++;}
                     public byte[] speech(String text) {
                         byte[] data=new byte[345600];
                         for(int k=0;k<data.length;k+=2){data[k]=100;data[k+1]=3;}
@@ -65,13 +71,25 @@ public class Client {
                         for(int i=0;i<100;i++)b.append('光');
                         return new Receiver.Reply(false,b.toString());
                     }
+                    public boolean playbackEnabled(){return playback;}
+                    public Receiver.Reply review(File file,byte[] frame)throws IOException{
+                        if(!playback||frame.length<56||file.length()!=16428||
+                            java.nio.ByteBuffer.wrap(frame).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(32)!=1200950)
+                            throw new AssertionError();
+                        pictures++;
+                        return new Receiver.Reply(false,"OK");
+                    }
                     public void delivered(Receiver.Reply answer){
                         System.out.println("PASS returned "+(answer.error?"error":"answer")+" acknowledged by camera code");
                     }
-                }:null,meter,auto);
+                }:null,meter,auto,legacy);
             }catch(EOFException expected){}
         }
-        if(periodic!=(auto?2:0)||pictures!=(meter?1:0)||clips!=2 || new File(d,"last.wav").length()!=2248*512+44 ||
+        if(playback){
+            if(pictures!=2||clips!=0||d.listFiles((dir,name)->name.endsWith(".part")).length!=0)throw new AssertionError();
+            System.out.println("PASS playback: two questions, no live clip or leftover files");return;
+        }
+        if(periodic!=(auto?2:0)||pictures!=(legacy?1:0)||clips!=2 || new File(d,"last.wav").length()!=2248*512+44 ||
            d.listFiles((dir,name)->name.endsWith(".part")).length!=0)throw new AssertionError();
         System.out.println("PASS incomplete third frame kept second file intact");
     }

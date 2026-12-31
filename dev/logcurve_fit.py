@@ -163,7 +163,7 @@ def fit_grid(f, Ls, k, rad=38):
                        - yt[None, None, :]) ** 2, axis=2)
         D = hi - lo
         valid = (D >= 0) & (D <= 323)
-        tot = np.where(valid, cost[:, None] + seg, 1e30)
+        tot = np.where(valid, cost[:, None] + seg, np.inf)
         kk = np.argmin(tot, axis=0)
         cost = tot[kk, np.arange(len(cands[j + 1]))]
         backs.append(kk)

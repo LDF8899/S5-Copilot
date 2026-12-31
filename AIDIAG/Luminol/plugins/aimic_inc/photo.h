@@ -20,7 +20,8 @@ static unsigned field(const uint8_t *d,unsigned n,unsigned off,unsigned tag,unsi
     }
     return tag?0:u32p(p);
 }
-static int extract_photo(const uint8_t *d,unsigned n,unsigned number){
+/* Return encoded length. The worker never writes into the legacy TX slot. */
+static unsigned encode_photo(const uint8_t *d,unsigned n,unsigned number,uint8_t *out,unsigned capacity){
     if(n<32)return 0;
     unsigned raw=u32p(d)==0x00554949u;
     if(raw){
@@ -35,23 +36,26 @@ static int extract_photo(const uint8_t *d,unsigned n,unsigned number){
     if(u32p(d)!=0x002a4949u)return 0;
     unsigned root=u32p(d+4),ex=field(d,n,root,0x8769,4),sub=field(d,n,root,0,0);
     unsigned start=field(d,n,sub,0x201,4),bytes=field(d,n,sub,0x202,4);
-    if(bytes<16||bytes>sizeof thumb-48u||start>n||bytes>n-start||
+    if(capacity<48u||bytes<16||bytes>capacity-48u||start>n||bytes>n-start||
        u16p(d+start)!=0xd8ff||u16p(d+start+bytes-2)!=0xd9ff)return 0;
-    thumb[0]='I';thumb[1]='M';thumb[2]='G';thumb[3]='2';
-    le32(thumb+4,40+bytes);
-    le32(thumb+8,field(d,n,ex,0x8827,3));
-    le32(thumb+12,field(d,n,root,0x112,3));
+    out[0]='I';out[1]='M';out[2]='G';out[3]='2';
+    le32(out+4,40+bytes);
+    le32(out+8,field(d,n,ex,0x8827,3));
+    le32(out+12,field(d,n,root,0x112,3));
     const unsigned tags[]={0x829a,0x829d,0x920a};
     for(unsigned i=0;i<3;i++){
         unsigned off=field(d,n,ex,tags[i],5);
         int valid=off>=8 && off<=n-8;
-        le32(thumb+16+i*8,valid?u32p(d+off):0);
-        le32(thumb+20+i*8,valid?u32p(d+off+4):0);
+        le32(out+16+i*8,valid?u32p(d+off):0);
+        le32(out+20+i*8,valid?u32p(d+off+4):0);
     }
-    le32(thumb+40,number);le32(thumb+44,raw);
-    for(unsigned i=0;i<bytes;i++)thumb[i+48]=d[start+i];
-    photo_bytes=48+bytes;
-    return 1;
+    le32(out+40,number);le32(out+44,raw);
+    for(unsigned i=0;i<bytes;i++)out[i+48]=d[start+i];
+    return 48+bytes;
+}
+static int extract_photo(const uint8_t *d,unsigned n,unsigned number){
+    photo_bytes=encode_photo(d,n,number,thumb,sizeof thumb);
+    return photo_bytes!=0;
 }
 typedef struct {char path[30];unsigned folder, rank, files;} PhotoPath;
 static unsigned digits(const char *p,unsigned n){
@@ -120,6 +124,12 @@ static void clear_photo(void){
 }
 static void arm_photo(void *ctx){
     (void)ctx;
+#ifndef S5_HOST_TEST
+    /* Deferred callbacks run synchronously in the UI heartbeat. Until card I/O
+     * has an independent worker, never queue a directory scan on hardware. */
+    show("请在噜咪体验版从手机选图");
+    return;
+#endif
     if(__atomic_load_n(&photo_stage,__ATOMIC_ACQUIRE)){
         clear_photo();show("已取消预览");return;
     }

@@ -57,6 +57,8 @@ static void vision_tests(void){
         .ev_mask=S5_KEY_EV_PRESS,.priority=88,.b0_mask=0x23u,.on_key=vd_keys};
     assert(s5_key_register(&any)>=0);
     pageq(VD_OSD,4096);pageq(VD_OSD+8192u,VD_BYTES-8192u);
+    pageq(S5_VA_OSD_FB0,S5_OSD_FB_BYTES+4096);
+    pageq(S5_VA_OSD_FB1,S5_OSD_FB_BYTES+4096);
     pageq(VD_MON,4096);pageq(VA_PHOTO_STYLE,4096);pageq(VA_HW_RUN_FLAG,4096);pageq(VA_CB_SLOT,4096);
     VDPlane good={128,64,128,0x12000000,0x12002000,0,8,0,0};
     VDPlane bad=good;bad.y=0x7c140600u;assert(!vd_layout(&bad));

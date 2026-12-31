@@ -1,4 +1,4 @@
-"""Compare four-clip LP1 through LP4 sessions from a DC-S5 dataset."""
+"""Compare four-clip LP1 through LP5 sessions from a DC-S5 dataset."""
 import argparse
 import json
 from pathlib import Path
@@ -219,7 +219,7 @@ def fnv32(data):
 
 
 
-def lp4(raw):
+def lp4(raw, lp5=False):
     offsets = (0x315c, 0x3184, 0x3350, 0x3128, 0x32b8, 0x3270, 0x3120, 0x3370)
     first = (0, 8, 17, 25, 28, 32, 36, 38, 68)
     phases = ("待机", "开录", "1.5s", "3s", "4.5s", "停录后")
@@ -243,13 +243,31 @@ def lp4(raw):
         if mask & 128:
             gamma = "双读不一致"
         print(f"片段{clip+1} {phases[stage]} {ms}ms 格调{style} 双读差异掩码{mask:02x} G48 {gamma}")
-        if style == 10:
+        if lp5 and style != (0, 10)[clip % 2]:
+            raise ValueError(f"LP5 片段{clip+1} 格调不符，预期标准/V-Log/标准/V-Log")
+        if lp5 or style == 10:
             for k, data in enumerate(blocks):
                 if not mask & (1 << k):
                     rows[clip,stage,k] = struct.unpack(f"<{len(data)//4}I", data)
     if not seq or count != sum(raw[19+i*280] for i in range(24)):
         raise ValueError("LP4 样本数或轮次错误")
-    print("仅比较全程 V-Log、双读一致的组。A/B/A/B 是条件相关线索，不能证明 CCM。")
+    if lp5:
+        print("LP5 标准/V-Log 交替，排除双读不一致。格调相关不等于色彩矩阵。")
+        for clip in (1, 3):
+            for stage in (2, 3, 4):
+                packet = rows.get((clip, stage, 7))
+                if not packet or fnv32(struct.pack("<30I", *packet)) != 0x7e6fb96a:
+                    raise ValueError("稳定期 V-Log 原厂 G48 对照缺失或不匹配")
+        for k in (0, 1, 2, 7):
+            hits = []
+            for stage in (2, 3, 4):
+                a,b,c,d = [rows.get((clip,stage,k)) for clip in range(4)]
+                if None not in (a,b,c,d):
+                    hits.append({j for j,v in enumerate(a) if v == c[j] and b[j] == d[j] and v != b[j]})
+            common = sorted(set.intersection(*hits)) if len(hits)==3 else "样本不足"
+            print(f"组{k} 三个稳定时点一致响应的字序号（从0开始） {common}")
+    else:
+        print("仅比较全程 V-Log、双读一致的组。A/B/A/B 是条件相关线索，不能证明 CCM。")
     for k, addr in enumerate(offsets):
         values = [v for (c,s,j),v in rows.items() if j == k]
         print(f"0x08AB{addr:04X} 可用 {len(values)}/24，完整数据有 {len(set(values))} 种")
@@ -268,15 +286,33 @@ if __name__ == "__main__":
     parser.add_argument("log", type=Path)
     parser.add_argument("--movies", nargs=4, type=Path, help="按拍摄顺序给出四个原始 MOV，需 ffprobe")
     parser.add_argument("--control", action="store_true", help="四段都用 V-Log，仅交替改变一个条件")
+    parser.add_argument("--lp5", action="store_true", help="用 LP4 采集固定白平衡的标准/V-Log 交替对照")
     args = parser.parse_args()
     try:
         with args.log.open("rb") as stream:
             magic = stream.read(4)
-            args.control |= magic in (b"LPD3", b"LPD4")
-        if args.movies:
+            if not args.lp5:
+                args.control |= magic in (b"LPD3", b"LPD4")
+        if args.lp5:
+            if magic != b"LPD4" or not args.movies or args.control:
+                raise ValueError("LP5 需要 LP4 DAT 和 --movies 四段原片，不与 --control 合用")
+            if len({p.resolve() for p in args.movies}) != 4:
+                raise ValueError("LP5 需要四个不同的原片")
+            records = [movie_info(path) for path in args.movies]
+            for i,(model,iso,gamma,gamut,wb,stream) in enumerate(records):
+                print(args.movies[i].name, model, iso, gamma, gamut, wb, stream)
+                if (model != "DC-S5" or iso != "640" or wb != "5600K"
+                        or (gamma or "").upper() != ("STANDARD", "V-LOG")[i % 2]
+                        or (gamut or "").upper().replace(".", "") != ("BT709", "V-GAMUT")[i % 2]):
+                    raise ValueError("LP5 拍摄条件不符，核对机型、格调、色域、ISO 640 和 5600K")
+                ref = records[0][-1]
+                if (any(stream.get(k) != ref.get(k) for k in ("width", "height", "avg_frame_rate", "pix_fmt"))
+                        or stream != records[i % 2][-1]):
+                    raise ValueError("LP5 录制规格或同格调数据范围不一致")
+        elif args.movies:
             check_movies(args.movies, args.control, magic == b"LPD4")
         if magic == b"LPD4":
-            lp4(args.log.read_bytes())
+            lp4(args.log.read_bytes(), args.lp5)
         elif args.log.suffix.lower() == ".log" and b"[LP4]" in args.log.read_bytes():
             raise ValueError("LP4 请读取 LP4A.DAT 或 LP4B.DAT")
         else:

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>SwitchLog · 电子测试色卡</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111315;color:#f1f1ee;font:15px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}button,a{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;text-align:left}button:focus-visible,a:focus-visible{outline:2px solid #ffad72}header,footer,.bar,.actions,.brand{display:flex;align-items:center;justify-content:space-between;gap:14px}main{max-width:1600px;margin:auto;padding:0 4vw}header{padding:24px 0;border-bottom:1px solid #33373a}.brand{font-size:21px;font-weight:650;letter-spacing:-.6px}.brand i{display:block;width:30px;height:24px;transform:skew(-22deg);background:linear-gradient(90deg,#f77735 27%,transparent 27% 36%,#fcab6d 36% 63%,transparent 63% 72%,#fdd8b2 72%)}small,.tag,.num,footer{font:13px/1.6 Consolas,monospace;color:#aeb4ba}.tag{color:#ffae79;letter-spacing:1.3px}.layout{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:3.2vw;margin:28px 0}h1,h2,p{margin:0}h1{font-size:clamp(22px,2.2vw,34px);font-weight:600}h2{font-size:16px;font-weight:500;padding:6px 12px 14px;color:#c0c6ca}p{color:#b3b9bd;margin-top:8px}.bar{margin-bottom:17px}.actions{gap:9px}.btn,#save{padding:9px 16px;border:1px solid #45494b;border-radius:6px;white-space:nowrap;text-decoration:none;font-size:14px}.btn:hover,#save:hover,nav button:hover{background:#272b2e}#start{background:#ff9c5a;color:#1e120b;font-weight:700;border-color:#ff9c5a}#start:hover{background:#ffb47e}#stage{background:#000;position:relative;aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden}img{display:block;width:100%;height:100%;object-fit:contain;position:absolute;inset:0}nav button{display:flex;gap:15px;align-items:center;width:100%;border-radius:6px;padding:11px 12px;margin-bottom:4px}nav button[aria-current=true]{background:#32261f;color:#ffb47e}nav button[aria-current=true] .num{color:#ffab71}.swatch{width:32px;height:22px;object-fit:cover;position:static;border-radius:2px;margin-left:auto}aside{border-left:1px solid #34383a;padding-left:22px}.desc{padding:15px 0 0}.desc p{font-size:14px}#guide{margin:18px 0 0;padding:14px;border-top:1px solid #393e41;font-size:14px;color:#c3c8cc}#guide b{display:block;color:#ffb078;margin-bottom:6px}footer{padding:16px 0 26px;border-top:1px solid #33373a;flex-wrap:wrap}#stage:fullscreen,body.shoot #stage{position:fixed;inset:0;width:100vw;height:100dvh;z-index:10;cursor:none;aspect-ratio:auto;background:black}body.shoot{overflow:hidden}body.shoot main>*:not(.layout),body.shoot aside,body.shoot .bar,body.shoot .desc{display:none}#hint{font-size:13px;color:#b3b9bd;margin-top:10px}
+@media(max-width:940px){.layout{grid-template-columns:1fr;gap:22px}aside{border:0;padding:0}nav{display:grid;grid-template-columns:repeat(3,1fr)}.swatch{display:none}nav button{gap:8px;padding:8px}header{padding:16px 0}.layout{margin:20px 0}}
+@media(max-width:580px){.bar{flex-wrap:wrap}nav{grid-template-columns:repeat(2,1fr)}header small{display:none}.brand{font-size:18px}.tag{font-size:11px}.btn,#save{padding:7px 12px}}
+</style>
+<main>
+<header><div class="brand"><i></i>SwitchLog <small> /　DC-S5</small></div><span class="tag">SCREEN TARGETS　/　01</span></header>
+<div class="layout"><section>
+<div class="bar"><div><small id="meta"></small><h1 id="title"></h1></div><div class="actions"><a id="save">保存 PNG</a><button class="btn" id="start">全屏拍摄　↗</button></div></div>
+<div id="stage"><img id="chart" alt="电子测试色卡" draggable="false"></div>
+<div class="desc"><strong id="desc"></strong><p id="tip"></p><div id="hint">拍摄时锁定当前卡。按 Esc 或双击画面退出，浏览器不支持全屏时可配合 F11。</div></div>
+</section><aside><h2>测试色卡　<small>09</small></h2><nav></nav>
+<div id="guide"><b>LP5　只拍 01 号卡</b>标准 → V-Log → 标准 → V-Log<br>ISO 640　·　5600 K　·　每段 8 秒<br>关闭 SwitchLog、LUT 和监看辅助。<br>四角入画，拍摄中保持画面不变。</div></aside></div>
+<footer><span>3840 × 2160　 /　 sRGB　 /　 8-bit RGB</span><span>数字键 1–9 选卡　·　← → 切换　·　F 全屏</span></footer>
+</main>
+<script>
+const cards=/*CARDS*/;
+const $=id=>document.getElementById(id),nav=document.querySelector('nav'),stage=$('stage');
+let index=0,locked=false;
+cards.forEach((c,i)=>{
+ const b=document.createElement('button');b.innerHTML='<span class="num">'+c.key.slice(0,2)+'</span>'+c.title;
+ const thumb=new Image();thumb.src=c.img;thumb.className='swatch';thumb.alt='';b.append(thumb);
+ b.onclick=()=>show(i);nav.append(b)
+});
+function show(i){
+ if(locked)return;
+ index=(i+cards.length)%cards.length;const c=cards[index];
+ $('chart').src=c.img;$('chart').alt=c.title;$('title').textContent=c.title;
+ $('meta').textContent=c.key.slice(0,2)+' / 09　 ·　'+(c.count?c.count+' 个采样区':'目视检查');
+ $('desc').textContent=c.desc;$('tip').textContent=c.tip;
+ $('save').href=c.img;$('save').download=c.key+'.png';
+ [...nav.children].forEach((b,j)=>b.setAttribute('aria-current',String(j===index)));
+}
+async function start(){
+ if(locked)return;
+ locked=true;document.body.classList.add('shoot');
+ try{await stage.requestFullscreen()}catch(e){/* fixed viewport fallback */}
+}
+function leave(){
+ if(document.fullscreenElement){document.exitFullscreen();return}
+ locked=false;document.body.classList.remove('shoot')
+}
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)leave()});
+$('start').onclick=start;stage.ondblclick=()=>locked?leave():start();
+document.addEventListener('keydown',e=>{
+ if(e.altKey||e.ctrlKey||e.metaKey||e.repeat)return;
+ if(e.key==='Escape'&&locked){leave();return}
+ if(locked)return;
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(index+(e.key==='ArrowLeft'?-1:1))}
+ if(/^[1-9]$/.test(e.key))show(Number(e.key)-1);
+ if(e.key.toLowerCase()==='f')start()
+});
+show(0);
+</script></html>

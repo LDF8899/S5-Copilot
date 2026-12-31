@@ -28,6 +28,12 @@ public final class Receiver {
         default void snapshot(String json,int id,int bytes){}
     }
     public interface Assistant {
+        default boolean playbackEnabled(){return false;}
+        default void playbackStarted(){}
+        default Reply review(File wav,byte[] image)throws IOException{
+            throw new IOException("未启用回放点评");
+        }
+        default void voiceStarted() throws IOException {}
         Reply ask(File wav, String context) throws IOException;
         void delivered(Reply reply);
         byte[] speech(String text) throws IOException;
@@ -59,6 +65,13 @@ public final class Receiver {
         byte[] w=new byte[4]; in.readFully(w);
         return new String(w, StandardCharsets.US_ASCII);
     }
+    static void sendReply(OutputStream out,int id,Reply answer)throws IOException{
+        byte[] body=display(answer.text);
+        ByteBuffer frame=ByteBuffer.allocate(10+body.length).order(ByteOrder.LITTLE_ENDIAN);
+        frame.put((answer.error?"ERR2":"ANS2").getBytes(StandardCharsets.US_ASCII));
+        frame.putInt(id).putShort((short)body.length).put(body);
+        out.write(frame.array());out.flush();
+    }
     static byte[] wav(int length) {
         ByteBuffer h=ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN);
         h.putInt(0x46464952).putInt(length+36).putInt(0x45564157).putInt(0x20746d66);
@@ -73,13 +86,21 @@ public final class Receiver {
         receive(sock,directory,code,events,assistant,false,false);
     }
     public static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean meter,boolean automatic) throws IOException {
+        receive(sock,directory,code,events,assistant,meter,automatic,false);
+    }
+    static String meterHello(boolean automatic,boolean testImg2){
+        // v5 enables a synchronous camera SD scan on the UI scheduler. Host fixtures only.
+        return testImg2?(automatic?"S5L5":"S5M5"):(automatic?"S5L4":"S5M4");
+    }
+    static void receive(Socket sock, File directory, String code, Events events, Assistant assistant, boolean meter,boolean automatic,boolean testImg2) throws IOException {
         if((automatic&&!meter)||(meter&&assistant==null))throw new IOException("测光模式错误");
         if(!code.matches("[0-9]{6}"))throw new IOException("配对码错误");
         sock.setTcpNoDelay(true);
         sock.setSoTimeout(65000);
         DataInputStream in=new DataInputStream(new BufferedInputStream(sock.getInputStream()));
         OutputStream out=sock.getOutputStream();
-        put(out,(meter?(automatic?"S5L5":"S5M5"):assistant==null?"S5A3":"S5Q3")+code);
+        boolean playback=meter&&!testImg2&&assistant.playbackEnabled();
+        put(out,(playback?(automatic?"S5L6":"S5M6"):meter?meterHello(automatic,testImg2):assistant==null?"S5A3":"S5Q3")+code);
         events.event("check",0);
         if(!(assistant==null?"RDY1":"RDY2").equals(word(in))) throw new IOException("相机未确认");
         sock.setSoTimeout(30000);
@@ -90,9 +111,33 @@ public final class Receiver {
         while(true) {
             String tag=word(in);
             if("PING".equals(tag)) { put(out,"PONG");events.event("ping",0);continue; }
+            if("PBR1".equals(tag)){
+                if(!playback||!context.isEmpty())throw new IOException("未协商回放点评");
+                assistant.playbackStarted();
+                PlaybackPacket packet=PlaybackPacket.readBody(in);
+                File tmp=null;
+                try{
+                    if(packet.token==previous)throw new IOException("重复的点评请求");
+                    previous=packet.token;
+                    tmp=File.createTempFile("review-", ".part", directory);
+                    try(FileOutputStream file=new FileOutputStream(tmp)){
+                        file.write(wav(packet.pcm.length));file.write(packet.pcm);
+                    }
+                    put(out,"ASK2");
+                    Reply result=assistant.review(tmp,packet.image);
+                    sendReply(out,previous,result);
+                    if(!"DONE".equals(word(in)))throw new IOException("回放回答未确认");
+                    assistant.delivered(result);
+                    events.event("complete",0);
+                }finally{
+                    packet.discard();
+                    if(tmp!=null&&tmp.exists()&&!tmp.delete())throw new IOException("无法清理点评录音");
+                }
+                continue;
+            }
             if("IMG2".equals(tag)){
                 int n=Integer.reverseBytes(in.readInt());
-                if(!meter||!context.isEmpty()||n<56||n>12328)throw new IOException("预览格式错误");
+                if(!testImg2||!meter||!context.isEmpty()||n<56||n>12328)throw new IOException("预览格式错误");
                 byte[] frame=new byte[n];in.readFully(frame);
                 events.picture(frame);continue;
             }
@@ -111,6 +156,7 @@ public final class Receiver {
             int id=Integer.reverseBytes(in.readInt()), bytes=Integer.reverseBytes(in.readInt());
             if(id==previous || bytes<32*512 || bytes>1152000 || bytes%512!=0)
                 throw new IOException("录音长度或序号异常");
+            if(assistant!=null)assistant.voiceStarted();
             events.event("voice",bytes);
             File tmp=File.createTempFile("clip-", ".part", directory);
             try {
@@ -134,10 +180,7 @@ public final class Receiver {
                 Reply answer=assistant.ask(target,context);
                 context="";
                 byte[] body=display(answer.text);
-                ByteBuffer frame=ByteBuffer.allocate(10+body.length).order(ByteOrder.LITTLE_ENDIAN);
-                frame.put((answer.error?"ERR2":"ANS2").getBytes(StandardCharsets.US_ASCII));
-                frame.putInt(id).putShort((short)body.length).put(body);
-                out.write(frame.array());out.flush();
+                sendReply(out,id,answer);
                 events.event("reply",body.length);
                 String decision=word(in);
                 if(!"DONE".equals(decision)&&!"SAY2".equals(decision))throw new IOException("回答未确认");

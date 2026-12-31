@@ -1,22 +1,34 @@
-# DC-S5 多 Log 曲线插件
+# SwitchLog · DC-S5 多 Log 曲线插件
 
-`MODS/lc3curve.s5p` 的源码已从只模拟 ARRI LogC3 的单曲线插件扩展为多曲线选择版。插件名、文件名、Hook 点位、G48/G28 曲线提交方式和 `LC3S` 服务保持兼容；默认曲线仍是原版 ARRI LogC3 EI 800。原有 UI/Q 键逻辑、照片 G28 双份表替换、原片保护逻辑保留。新版会在符合条件时另建 XMP。
+`MODS/lc3curve.s5p` 的源码已从只模拟 ARRI LogC3 的单曲线插件扩展为多曲线选择版。菜单显示为 SwitchLog。内部模块名、文件名、Hook 点位、G48/G28 曲线提交方式和 `LC3S` 服务保持兼容；默认曲线仍是原版 ARRI LogC3 EI 800。原有 UI/Q 键逻辑、照片 G28 双份表替换、原片保护逻辑保留。新版会在符合条件时另建 XMP。
+
+## 版本选择
+
+下文的 k 补偿和插件下载对应普通版。另有 [R1 试验版与后期流程](../../dev/SwitchLog-R1.md)，两版同名，只能安装一个。按拍摄时的版本选择后期工具。[完整对照及验证进度](../research/2026-12-31.md)
 
 ## 4.1.0 多选版
 
-[下载多选版插件](dist/DuoLog-4.1.0/MODS/lc3curve.s5p) · [电脑导入工具](../../dev/import_duolog.py) · [七档滚动模拟](dist/DuoLog-4.1.0/q-seven.png)
+[下载多选版插件](dist/SwitchLog-4.1.0/MODS/lc3curve.s5p) · [电脑导入工具](../../dev/import_switchlog.py) · [七档滚动模拟](dist/SwitchLog-4.1.0/q-seven.png)
 
-![Q 菜单三选模拟，当前选中 RED Log3G10](dist/DuoLog-4.1.0/q-three.png)
+![Q 菜单三选模拟，当前选中 RED Log3G10](dist/SwitchLog-4.1.0/q-three.png)
 
 仅用于已安装 4.1.0 底座的 DC-S5 V2.90。关机后备份运行卡上的 MODS/lc3curve.s5p 和 MODS/LIST.TXT，复制新版插件到 MODS，确认 LIST.TXT 中有单独一行 lc3curve.s5p，保留其他条目，总数不超过 24。重启后生效。回退时关机并恢复备份。模拟图只展示插件叠加层，预览时补入了模拟器未绘制的横向缩放。
 
-在「Log 曲线」页向下滚动，分别打开需要的 Q 开关。首次默认只显示 LogC3。清单以 qmask 保存在插件自己的 KV 中，保存底座设置后可恢复。开机时不自动套用曲线。拍摄时在 Q 菜单的照片格调横条上，勾选项按列表顺序排在原厂 V-Log 右侧，每条占一格。例如只选 LogC3、Log3G10 和 S-Log3 时，向右依次经过 V-Log、LogC3、Log3G10、S-Log3、下一原厂格调。反向拨轮顺序相反。
+在「SwitchLog」页向下滚动，分别打开需要的 Q 开关。首次默认只显示 LogC3。清单以 qmask 保存在插件自己的 KV 中，保存底座设置后可恢复。开机时不自动套用曲线。拍摄时在 Q 菜单的照片格调横条上，勾选项按列表顺序排在原厂 V-Log 右侧，每条占一格。例如只选 LogC3、Log3G10 和 S-Log3 时，向右依次经过 V-Log、LogC3、Log3G10、S-Log3、下一原厂格调。反向拨轮顺序相反。
 
 第一项仍用于直接选择当前曲线，直接选择未勾选的曲线时会临时增加该项。取消勾选当前项会请求恢复原厂 V-Log。录制中锁定清单和曲线。多格仅出现在 Q 菜单的格调横条，主取景器仍只显示当前曲线。只扩展临时绘制副本，原厂格调表和 MY 编号保持原样。
 
-本版插件 37,500 字节，SHA-256 `c180c58152aba5861b592671b2f00ce98877a5eae879f59d2dc2b591dfd75ac1`，最大栈 160 字节。4.1.0 SDK Gates 1–3 通过。QEMU L2 使用发行核心验证两组三选、七选、零选、双向拨轮、跨越原厂邻项、配置读回、七条曲线回执和 LUT17 双向加载。含本插件的 24 项组合占用 514304 / 1036288 字节。尚未通过实体机按键、写卡及编码画面验证。
+本版插件 37,476 字节，SHA-256 `e1fe4d5a64d06048cb7b5aa92d7b2a562c592530d3fac4edb3631320aafe0d6e`，最大栈 160 字节。4.1.0 SDK Gates 1–3 通过。QEMU L2 使用发行核心验证两组三选、七选、零选、双向拨轮、跨越原厂邻项、配置读回、七条曲线回执和 LUT17 双向加载。含本插件的 24 项组合占用 514176 / 1036288 字节。尚未通过实体机按键、写卡及编码画面验证。
 
-## DuoLog 图标和素材标识
+## 在 DaVinci Resolve 19 中调色
+
+打开[离线节点指南](../../dev/resolve_guide.html)，选择拍摄曲线和目标色域。用普通 DaVinci YRGB 项目，先用对应的 SwitchLog 1D LUT 将 G48 还原为 V-Log，再由 CST 将 Panasonic V-Gamut / V-Log 转为 DaVinci Wide Gamut / Intermediate。输入 CST 关闭色调映射、色域映射和两个 OOTF。校正已含 k 补偿。原厂 V-Log 跳过 1D LUT。调色后统一做一次 Rec.709 Gamma 2.4 输出变换。
+
+需要 RED IPP2 时，把输入 CST 的输出改为 REDWideGamutRGB / Log3G10，再接收这种输入的品牌变换。不要在 Log3G10 原片上直接指定 RED 色域。当前以 V-Gamut 为工作假设，仍需固定曝光、白平衡和录制格式的实拍色卡验证。
+
+仓库根目录运行 `python -X utf8 dev/resolve_switchlog.py` 生成工具包，依赖 NumPy。Linux 下用 `python3 dev/test-resolve-switchlog.py` 测试脚本和 DCTL 数学核，需要 C 编译器。脚本复用旧 XMP 命名空间，按 G48 指纹匹配，未在 Resolve 中实测。
+
+## SwitchLog 图标和素材标识
 
 ![格调图标的放大和小尺寸预览](duolog.svg)
 
@@ -32,8 +44,8 @@
 4. 在仓库根目录运行以下命令，示例卡为 E 盘。先预览，第二行才复制。导入目录按卡或拍摄日期分开选，避免不同卡的同名文件冲突。
 
 ~~~powershell
-python -X utf8 dev/import_duolog.py E:/ D:/Footage/S5-A --dry-run
-python -X utf8 dev/import_duolog.py E:/ D:/Footage/S5-A
+python -X utf8 dev/import_switchlog.py E:/ D:/Footage/S5-A --dry-run
+python -X utf8 dev/import_switchlog.py E:/ D:/Footage/S5-A
 ~~~
 
 导入得到例如 `100_PANA/PANA0966_Sony_S-Log3.MOV` 和同名 XMP。工具只复制匹配的片段，校验文件名、字节数、标签和已知指纹，不会覆盖目标。无 XMP、目标已存在、字段不匹配时打印 SKIP 并返回非零。它不是整卡备份工具。文件名和大小不能唯一鉴别跨卡重名且大小相同的原片，请将旁挂文件与原片一起保存。
@@ -60,7 +72,7 @@ python -X utf8 dev/import_duolog.py E:/ D:/Footage/S5-A
 ~~~bash
 python3 dev/log_marks.py
 python3 dev/test-log-marks.py --svg AIDIAG/Voice/duolog.svg
-python3 dev/test-duolog.py
+python3 dev/test-switchlog.py
 ~~~
 
 实机验收时分别录制 LogC3、S-Log3、D-Log 和关闭四段，记录目录编号、G48、XMP、回放和导入结果。再测试连续开停、分段、双卡备份、旧 XMP、卡满与断电恢复。下面的 SDK 构建和 QEMU 记录属于旧版，不覆盖本次修改。
@@ -109,7 +121,7 @@ python3 dev/test-duolog.py
 - `provision()` 启动时复制原厂 48 段网格宽度到每条曲线各自的 270 字节 Packet；校验每条曲线增量均 ≤323；用 24 字节 nibble 宽度 + 96 字节小端增量重算 120 字节影子 FNV-1a 指纹（与硬件提交后的影子区比对）。ARRI LogC3 仍使用原版 `delta[48]`/`still_dy[28]`，影子指纹仍为 `0x39B6DA0C`。
 - 视频/取景（G48）：Hook `0x0651544C` 的 `gamma_call`，按当前选中曲线把原厂 V-Log 包替换为该曲线 Packet；提交后校验影子指纹并记录 receipt 令牌；录像中只允许沿用已确认曲线，不允许切换；改拨盘/退出/超时自动恢复原厂 V-Log。
 - 静态照片（G28）：Hook `0x0673C680` 的 `still_call`，对选中曲线的 28 段 `still_dy` 做相同的临时替换/恢复，仍然校验对象两份参考表并报告结果；照片确认与 G48 取景回执独立。
-- 菜单：`Log 曲线` 页第一项改为 ENUM「Log 曲线」，可选 `Off (V-Log)` 和上表 7 条曲线（共 8 项）。Q 菜单按勾选清单插入独立格子。HUD/格调标题/格调条角标会按当前曲线显示名称；非 ARRI 曲线不显示 ARRI 徽标/字样。
+- 菜单：`SwitchLog` 页第一项改为 ENUM「SwitchLog」，可选 `Off (V-Log)` 和上表 7 条曲线（共 8 项）。Q 菜单按勾选清单插入独立格子。HUD/格调标题/格调条角标会按当前曲线显示名称；非 ARRI 曲线不显示 ARRI 徽标/字样。
 - LUT17/`LC3800.S5L`：`LC3S` 服务只在选中并确认 ARRI LogC3 时返回 `LC3_CONFIRMED`，其余曲线返回 `LC3_WAIT`，避免把 LogC3 专用 LUT 套到其他曲线。其余曲线在取景/照片端仍为原厂 V-Gamut，不修改色域与元数据。
 - 安全边界沿用原版：仅替换 Gamma 表，不做 RGB/色度矩阵或曝光修改，在停录后新增 XMP，使用底座 KV 保存 Q 清单，不修改原片或固件；要求 DC-S5 V2.90 指令字与表哈希匹配、HookSvc v3 独占、reboot-only。
 

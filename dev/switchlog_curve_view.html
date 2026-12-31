@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>SwitchLog · 曲线比较</title>
+<style>
+*{box-sizing:border-box}body{background:#10161d;color:#eff4f8;font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;margin:0}main{max-width:1120px;margin:auto;padding:24px}header,.row{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}h1{font-size:29px;margin:5px 0}small,p{color:#abbfce}small{letter-spacing:1px}select,button{background:#1c2b37;color:inherit;border:1px solid #435767;padding:10px 14px;border-radius:6px;font:inherit;cursor:pointer}button:hover{border-color:#ffa05f}canvas{display:block;width:100%;height:310px;touch-action:pan-y}#diff{height:190px}section{background:#17212b;margin:14px 0;padding:16px;border-radius:9px}input{accent-color:#ffa05f;flex:1;min-width:120px}b{font-size:22px}em{font-style:normal;color:#ffa05f}strong{color:#74d9f2}i,a{color:#8de3bd;font-style:normal}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.metrics span{display:block;font-size:14px}table{width:100%;text-align:right;font-variant-numeric:tabular-nums;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #33414e;white-space:nowrap}td:first-child,th:first-child{text-align:left}tr.active{background:#253646}tbody tr{cursor:pointer}tbody tr:hover{background:#30414d}h2{font-size:20px;margin:20px 0 4px}.scroll{overflow:auto}#ev{min-width:100px}footer{color:#a6bac7;font-size:14px;padding:18px 0} @media(max-width:650px){main{padding:12px}.metrics{grid-template-columns:1fr 1fr}section{padding:10px}h1{font-size:24px}canvas{height:245px}button{padding:6px 10px}}
+</style>
+<main><header><div><small>SWITCHLOG　/　DC-S5　·　G48</small><h1>插件曲线与原厂公式</h1></div><select aria-label="比较曲线" id="sel"></select></header>
+<div class="row"><span id="scale"></span><small>0 EV = 18% 灰　·　全范围 10-bit 码值</small></div>
+<section><div class="metrics"><div><span>相对曝光</span><b id="ev"></b></div><em><span>G48 插值</span><b id="a"></b></em><strong><span>原厂公式</span><b id="b"></b></strong><div><span>插件 − 原厂</span><b id="delta"></b></div></div>
+<canvas id="plot"></canvas>
+<div class="row"><button onclick="setEV(-5)">暗部</button><input id="slider" type="range" min="0" value="1000" aria-label="相对中灰曝光"><button onclick="setEV(0)">中灰</button><button onclick="setEV(5)">高光</button></div></section>
+<section><div class="row"><em>实线　插件 − 原厂</em><i>虚线　插件 − 缩放后的原厂</i><b id="res"></b></div><canvas id="diff"></canvas></section>
+<h2>同一曝光下的七条曲线与松下对照</h2><small>点击表格行切换。最后两列显示从当前曝光再增加一档所跨越的码值，超过 G48 网格时留空。</small>
+<div class="scroll"><table><thead><tr><th>模式</th><th>G48</th><th>原厂</th><th>差值</th><th>扣除缩放后</th><th>G48 每档</th><th>原厂每档</th></tr></thead><tbody></tbody></table></div>
+<footer>输入亮度 L = 0.18 × 2^EV。橙线为 G48 分段插值，蓝色虚线为厂商公式 f(L) × 1023。绿色差值改用 f(kL) × 1023 作参照。k 为项目中使用的线性输入比例，与相机 ISO 设置无关。曲线图按 0.01 EV 采样，滑块末端为 +6.416 EV。没有把原厂公式强制截到 1023，超出部分仅为数学外推。这里只比较编码，不能推算传感器动态范围、噪声或品牌色彩。松下行使用原厂表，其余七行使用插件表。<p>数据依据　SwitchLog 4.1.0 C 表与项目 logcurve_fit.py 所录公式。参考
+<a href="https://www.arri.com/en/learn-help/learn-help-camera-system/image-science/log-c">ARRI</a> · <a href="https://docs.red.com/955-0187/PDF/915-0187%20Rev-C%20%20%20RED%20OPS%2C%20White%20Paper%20on%20REDWideGamutRGB%20and%20Log3G10.pdf">RED</a> · <a href="https://download.nikonimglib.com/archive3/hDCmK00m9JDI03RPruD74xpoU905/N-Log_Specification_%28En%2901.pdf">Nikon</a> · <a href="https://dl.djicdn.com/downloads/zenmuse%20x7/20171010/D-Log_D-Gamut_Whitepaper.pdf">DJI</a> · <a href="https://pro-av.panasonic.net/en/cinema_camera_varicam_eva/support/pdf/VARICAM_V-Log_V-Gamut.pdf">Panasonic</a></p></footer></main>
+<script>
+const {ev,rows}=/*DATA*/,$=id=>document.getElementById(id),sel=$('sel'),slider=$('slider'),fmt=x=>x.toFixed(2),signed=x=>(x>0?'+':'')+fmt(x);
+rows.forEach((r,j)=>sel.add(new Option(r.name,j)));slider.max=ev.length-1;slider.value=1000;sel.value=3;
+function render(canvas,r,idx,diff){
+ const w=canvas.clientWidth,h=canvas.clientHeight,z=devicePixelRatio;canvas.width=w*z;canvas.height=h*z;
+ const ctx=canvas.getContext('2d');ctx.scale(z,z);ctx.font='12px Segoe UI';ctx.lineWidth=1;
+ const x=t=>48+(t+10)/(ev.at(-1)+10)*(w-64),low=diff?-26:0,high=diff?6:1040,y=v=>14+(high-v)/(high-low)*(h-44);
+ function line(a,b,c,d,col){ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(c,d);ctx.strokeStyle=col;ctx.stroke()}
+ ctx.fillStyle='#adc0cf';ctx.textAlign='right';
+ for(const t of diff?[-25,-20,-15,-10,-5,0,5]:[0,128,256,384,512,640,768,896,1023]){line(48,y(t),w-16,y(t),t===0?'#67828e':'#33414e');ctx.fillText(t,40,y(t)+4)}
+ ctx.textAlign='center';for(let i=-10;i<=6;i+=w<460?4:2){line(x(i),14,x(i),h-30,'#33414e');ctx.fillText(i>0?'+'+i:i,x(i),h-8)}
+ const lines=diff?[r.a.map((v,i)=>v-r.b[i]),r.a.map((v,i)=>v-r.c[i])]:[r.a,r.b];
+ line(x(ev[idx]),14,x(ev[idx]),h-30,'#ecf1f4');
+ lines.forEach((arr,j)=>{ctx.strokeStyle=j?(diff?'#8de3bd':'#74d9f2'):'#ffa05f';ctx.lineWidth=2.4;ctx.setLineDash(j?[7,5]:[]);ctx.beginPath();arr.forEach((v,i)=>ctx.lineTo(x(ev[i]),y(v)));ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(x(ev[idx]),y(arr[idx]),j?3:5,0,2*Math.PI);ctx.fillStyle=ctx.strokeStyle;ctx.fill()})
+}
+function draw(){
+ const r=rows[+sel.value],i=+slider.value;
+ $('scale').textContent='k = '+fmt(r.k)+'　/　'+signed(Math.log2(r.k))+' EV　·　G48 '+r.tag;
+ $('ev').textContent=(i===ev.length-1?'+6.416':signed(ev[i]))+' EV';$('a').textContent=fmt(r.a[i]);$('b').textContent=fmt(r.b[i]);$('delta').textContent=signed(r.a[i]-r.b[i]);$('res').textContent='残差 '+signed(r.a[i]-r.c[i]);
+ render($('plot'),r,i,false);render($('diff'),r,i,true);
+ document.querySelector('tbody').innerHTML=rows.map((v,j)=>'<tr class="'+(v===r?'active':'')+'" onclick="sel.value='+j+';draw()"><td>'+v.name+'</td>'+[fmt(v.a[i]),fmt(v.b[i]),signed(v.a[i]-v.b[i]),signed(v.a[i]-v.c[i]),...['a','b'].map(k=>i+100<ev.length-1?fmt(v[k][i+100]-v[k][i]):'—')].map(t=>'<td>'+t+'</td>').join('')+'</tr>').join('')
+}
+function setEV(t){slider.value=Math.round(100*(t+10));draw()}
+for(const c of document.querySelectorAll('canvas'))c.onpointerdown=e=>setEV((e.offsetX-48)/(c.clientWidth-64)*(ev.at(-1)+10)-10);
+sel.onchange=slider.oninput=window.onresize=draw;draw();
+</script></html>

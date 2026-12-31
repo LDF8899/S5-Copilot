@@ -21,10 +21,11 @@ def android_client(stack, d, port):
     return sp.Popen([adb,'shell','CLASSPATH='+folder+'/test.zip','app_process','/system/bin','cn.s5.voice.Client',port,folder]+mode)
 if '--field' in sys.argv:
     print("29-step mode retired. Replaying automatic sampling instead.")
-mode=['auto'] if '--auto' in sys.argv or '--field' in sys.argv else ['manual'] if '--manual' in sys.argv else ['ai'] if '--ai' in sys.argv else []
+mode=['playback'] if '--playback' in sys.argv else ['auto'] if '--auto' in sys.argv or '--field' in sys.argv else ['manual'] if '--manual' in sys.argv else ['ai'] if '--ai' in sys.argv else []
+if '--legacy-img2' in sys.argv and mode in (['auto'],['manual']): mode.append('img2')
 with tempfile.TemporaryDirectory() as d,socket.socket() as s,contextlib.ExitStack() as stack:
     s.bind(("127.0.0.1",0));s.listen(1);s.settimeout(15)
-    sp.run(["javac","--release","8","-encoding","UTF-8","-d",d,str(base/"android/src/Receiver.java"),str(base/"android/src/SpeechAudio.java"),str(base/"tests/Client.java")],check=True)
+    sp.run(["javac","--release","8","-encoding","UTF-8","-d",d,str(base/"android/src/Receiver.java"),str(base/"android/src/PlaybackPacket.java"),str(base/"android/src/SpeechAudio.java"),str(base/"tests/Client.java")],check=True)
     port=str(s.getsockname()[1])
     client=android_client(stack,d,port) if '--android' in sys.argv else sp.Popen(["java","-cp",d,"cn.s5.voice.Client",port,d]+mode)
     c,_=s.accept()
@@ -35,6 +36,9 @@ with tempfile.TemporaryDirectory() as d,socket.socket() as s,contextlib.ExitStac
             cmd=[os.environ["S5_HOSTMIC"]]
             if sys.platform=="win32" and cmd[0].startswith("/"):
                 cmd=["wsl.exe","-d",os.environ.get("S5_WSL_DISTRO","Ubuntu"),"--",*cmd]
+        if mode==['playback']:
+            cmd[-1]=str(pathlib.PurePosixPath(cmd[-1]).with_name('playback_test'))
+            cmd.append('--runtime')
         host=sp.Popen(cmd,stdin=sp.PIPE,stdout=sp.PIPE,bufsize=0)
         def feed():
             try:
@@ -51,7 +55,7 @@ with tempfile.TemporaryDirectory() as d,socket.socket() as s,contextlib.ExitStac
                 if not b:break
                 c.sendall(b)
             assert host.wait(timeout=10)==0
-            c.sendall(b"S5V1"+struct.pack("<II",3,65536)+b"partial")
+            if mode!=["playback"]: c.sendall(b"S5V1"+struct.pack("<II",3,65536)+b"partial")
             c.shutdown(socket.SHUT_WR)
             assert client.wait(timeout=8)==0
         finally:

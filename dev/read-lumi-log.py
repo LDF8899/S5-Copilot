@@ -22,7 +22,8 @@ def summarize(path):
             print("默认网络",dict(collections.Counter(e.get("route") for e in beats)))
         for e in group:
             if e["type"] in ("usage","http","disconnect"):
-                print(e["ms"],e["type"],e.get("usage",e.get("code",e.get("cause"))))
+                print(e["ms"],e["type"],e.get("usage",e.get("code",e.get("cause"))),
+                      e.get("phase","") if e["type"]=="disconnect" else "")
             if e["type"] not in ("sample","voice","auto","manual"):
                 continue
             # Receiver emits "voice" both at the transfer header and after

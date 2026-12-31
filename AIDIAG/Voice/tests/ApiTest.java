@@ -33,6 +33,14 @@ public class ApiTest {
         SceneFrame plain=SceneFrame.jpeg(3,clean,true);
         check(!plain.evidence.contains("ISO")&&plain.evidence.contains("只评价构图"));
         byte[] original=withExif(clean);
+        check(Receiver.meterHello(true,false).equals("S5L4"));
+        check(Receiver.meterHello(false,false).equals("S5M4"));
+        Preview phone=new Preview(new ByteArrayInputStream(original),7);
+        check(phone.bitmap.getWidth()==512&&phone.bitmap.getHeight()==768);
+        String payload=str(DeepSeek.photoChat("构图",phone));
+        check(payload.contains("ISO 400")&&payload.contains("只评价构图")&&!payload.contains("private-artist"));
+        try{new Preview(new ByteArrayInputStream(new byte[80]),8);throw new AssertionError();}catch(IOException ok){}
+        System.out.println("PASS v4 camera handshake, local JPEG selection and bounded review");
         ExifInterface originalMeta=new ExifInterface(new ByteArrayInputStream(original));
         check("private-artist".equals(originalMeta.getAttribute(ExifInterface.TAG_ARTIST)));
         check(originalMeta.getAttribute(ExifInterface.TAG_GPS_LATITUDE)!=null);
@@ -82,6 +90,12 @@ public class ApiTest {
                 .putInt(0x45786966).putShort((short)0).put(b.array()).put(jpeg,2,jpeg.length-2).array();
     }
     public static void main(String[] args)throws Exception{
+        for(LinkPhase p:LinkPhase.values())check(p.hint.contains("长按 Q")==(p==LinkPhase.READY));
+        check(LinkPhase.CHECK.failure(new EOFException()).equals("配对未完成"));
+        check(LinkPhase.CHECK.failure(new java.net.SocketTimeoutException()).equals("配对确认超时"));
+        check(LinkPhase.SOCKET.failure(new IOException()).equals("未连上机身助手"));
+        check(LinkPhase.READY.failure(new EOFException()).equals("会话已中断"));
+        check(LinkPhase.WIFI.failure(new CameraWifi.Problem("热点不可用")).equals("热点不可用"));
         scenes();
         byte[] wav=Arrays.copyOf(Receiver.wav(96000),96044);
         Arrays.fill(wav,44,wav.length,(byte)7);
@@ -122,23 +136,39 @@ public class ApiTest {
             check(!wifiReq.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET));
         }
         System.out.println("PASS quiet pause compensation and WPA2/WPA3 Wi-Fi-only network requests");
-        byte[] pixels=new byte[144*96];
-        Arrays.fill(pixels,144*48,pixels.length,(byte)199);
-        Preview first=new Preview(pixels);
+        System.out.println("PASS connection phases, pairing failure and timeout hints");
+        Bitmap sample=Bitmap.createBitmap(160,120,Bitmap.Config.ARGB_8888);
+        sample.eraseColor(0xffcc3311);
+        ByteArrayOutputStream jpeg=new ByteArrayOutputStream();
+        check(sample.compress(Bitmap.CompressFormat.JPEG,90,jpeg));
+        byte[] pixels=java.nio.ByteBuffer.allocate(40+jpeg.size()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(640).putInt(6).putInt(1).putInt(125).putInt(28).putInt(10)
+            .putInt(50).putInt(1).putInt(1000123).putInt(1).put(jpeg.toByteArray()).array();
+        byte[] request=java.nio.ByteBuffer.allocate(20+pixels.length+16384).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x31524250).putInt(7).putInt(3).putInt(pixels.length).putInt(16384).put(pixels).array();
+        PlaybackPacket review=PlaybackPacket.read(new DataInputStream(new ByteArrayInputStream(request)));
+        check(review.number==1000123&&review.token==7&&review.generation==3);
+        Preview first=new Preview(review.image);
+        review.discard();
+        System.out.println("PASS PB03 real 160x120 JPEG and PCM decoded on Android");
         check(first.url.startsWith("data:image/png;base64,"));
         byte[] pbytes=android.util.Base64.decode(first.url.split(",")[1],android.util.Base64.DEFAULT);
         android.graphics.Bitmap img=android.graphics.BitmapFactory.decodeByteArray(pbytes,0,pbytes.length);
-        check(img!=null&&img.getWidth()==144&&img.getHeight()==96&&
-            (img.getPixel(5,5)&255)==0&&(img.getPixel(138,90)&255)==199);
+        check(img!=null&&img.getWidth()==120&&img.getHeight()==160&&
+            android.graphics.Color.red(img.getPixel(5,5))>190&&android.graphics.Color.blue(img.getPixel(5,5))<30);
+        check(first.label.equals("100-0123  RW2")&&first.settings.contains("1/125 s")&&first.settings.contains("f/2.8"));
+        try{new Preview(new byte[144*96]);throw new AssertionError();}catch(IOException expected){}
         try{new Preview(new byte[12]);throw new AssertionError();}catch(IOException expected){}
         Preview.Slot slot=new Preview.Slot();
-        slot.replace(first);check(slot.take(10)==null);
-        check(slot.approve(first,100)&&slot.take(60100)==null);
+        slot.replace(first);check(slot.reserve(10)==null);
+        check(slot.approve(first,100)&&slot.reserve(60100)==null);
         check(slot.approve(first,60200));
         Preview next=new Preview(pixels);
-        slot.replace(next);check(!slot.approve(first,60300)&&slot.take(60400)==null);
-        check(slot.approve(next,60500)&&slot.take(60600)==next&&slot.take(60700)==null);
+        slot.replace(next);check(!slot.approve(first,60300)&&slot.reserve(60400)==null);
+        check(slot.approve(next,60500)&&slot.reserve(60600)==next&&slot.reserve(60700)==null);
+        slot.finish(next);check(slot.peek()==null);
         JSONObject pic=new JSONObject(str(DeepSeek.photoChat("构图如何",next)));
+        check(pic.toString().contains("ISO 640")&&!pic.toString().contains("100-0123"));
         JSONArray blocks=pic.getJSONArray("messages").getJSONObject(1).getJSONArray("content");
         check(blocks.length()==2&&blocks.getJSONObject(0).getString("text").equals("构图如何"));
         check(blocks.getJSONObject(1).getJSONObject("image_url").getString("url").equals(next.url));

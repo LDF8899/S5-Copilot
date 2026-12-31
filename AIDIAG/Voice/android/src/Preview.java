@@ -14,6 +14,28 @@ import java.io.IOException;
 final class Preview {
     final Bitmap bitmap;
     final String url,settings,label;
+    final SceneFrame selected;
+    final long selection;
+    private static final class JpegBuffer extends ByteArrayOutputStream {
+        JpegBuffer(){super(32768);}
+        SceneFrame decode(long token)throws IOException{
+            return SceneFrame.jpeg(token,buf,count,false);
+        }
+    }
+    Preview(java.io.InputStream in,long token)throws IOException{
+        JpegBuffer bytes=new JpegBuffer();
+        byte[] chunk=new byte[32768];
+        for(int n;(n=in.read(chunk))!=-1;){
+            if(n<=0||bytes.size()>32*1024*1024-n)throw new IOException("照片过大或读取失败");
+            bytes.write(chunk,0,n);
+        }
+        selection=token;
+        selected=bytes.decode(token);
+        bitmap=selected.bitmap;
+        settings=selected.evidence;
+        label="手机选图";
+        url=null;
+    }
     private static String ratio(ByteBuffer b,boolean shutter){
         int a=b.getInt(),d=b.getInt();
         if(a<=0||d<=0)return "未知";
@@ -22,6 +44,7 @@ final class Preview {
             java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
     Preview(byte[] frame)throws IOException{
+        selected=null;selection=0;
         if(frame==null||frame.length<56||frame.length>12328)throw new IOException("缩略图异常");
         ByteBuffer b=ByteBuffer.wrap(frame).order(ByteOrder.LITTLE_ENDIAN);
         int iso=b.getInt(),orientation=b.getInt();
@@ -42,24 +65,5 @@ final class Preview {
         if(!bitmap.compress(Bitmap.CompressFormat.PNG,100,out))throw new IOException("图片转换失败");
         url="data:image/png;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
     }
-    static final class Slot {
-        private Preview current,approved;
-        private long deadline;
-        synchronized void replace(Preview next){
-            current=next;approved=null;deadline=0;
-        }
-        synchronized Preview peek(){return current;}
-        synchronized boolean approved(long now){
-            if(now>=deadline)approved=null;
-            return approved!=null;
-        }
-        synchronized boolean approve(Preview image,long now){
-            if(image==null||image!=current)return false;
-            approved=image;deadline=now+60000L;return true;
-        }
-        synchronized Preview take(long now){
-            if(!approved(now))return null;
-            Preview p=current;replace(null);return p;
-        }
-    }
+    static final class Slot extends PhotoSlot<Preview> { }
 }

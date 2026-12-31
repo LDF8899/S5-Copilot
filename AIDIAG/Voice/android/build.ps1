@@ -1,4 +1,5 @@
-param([string]$Sdk=$env:ANDROID_HOME,[switch]$Dev,[switch]$Field)
+param([string]$Sdk=$env:ANDROID_HOME,[switch]$Dev,[switch]$Field,[switch]$Trial)
+if($Trial){$Field=$true}
 if($Field){$Dev=$true}
 $ErrorActionPreference='Stop'
 if(!$Sdk){$Sdk=if(Test-Path "$env:LOCALAPPDATA\Android\Sdk\platforms\android-33\android.jar"){"$env:LOCALAPPDATA\Android\Sdk"}else{"D:\Android\sdk"}}
@@ -9,6 +10,7 @@ $dest=Join-Path $PSScriptRoot '..\dist'
 if($Dev){$dest=Join-Path $PSScriptRoot '..\..\..\build'}
 $apk=if($Dev){"$dest\S5Voice-dev.apk"}else{"$dest\S5Voice.apk"}
 if($Field){$apk="$dest\Lumi-field.apk"}
+if($Trial){$apk="$dest\Lumi-trial.apk"}
 $work=Join-Path $env:TEMP ("s5voice-"+[Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $dest,"$work\classes","$work\dex" | Out-Null
 function Invoke-BuildTool($exe,[string[]]$params){
@@ -25,7 +27,10 @@ if($Dev){
     if(!$xml.Contains('package="cn.s5.voice.dev"')){throw "Invalid development package"}
     if($Field){
         $xml=$xml.Replace('package="cn.s5.voice.dev"','package="cn.s5.voice.lumi"').Replace('android:label="S5 语音 Dev"','android:label="噜咪"')
-        $xml=$xml.Replace('android:versionCode="4"','android:versionCode="9"').Replace('android:versionName="0.4"','android:versionName="0.7.2"')
+        $xml=$xml.Replace('android:versionCode="4"','android:versionCode="13"').Replace('android:versionName="0.4"','android:versionName="0.7.6"')
+        if($Trial){
+            $xml=$xml.Replace('package="cn.s5.voice.lumi"','package="cn.s5.voice.lumi.trial"').Replace('android:label="噜咪"','android:label="噜咪体验版"')
+        }
     }
     $manifest="$work\AndroidManifest.xml"
     [IO.File]::WriteAllText($manifest,$xml,[Text.UTF8Encoding]::new($false))

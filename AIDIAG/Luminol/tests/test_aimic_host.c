@@ -304,6 +304,14 @@ int main(void){
  assert(auto_seq==(monitor?1u:0u));W(VA_REC_FLAG)=0;
  step(4200);receive_n(4);assert(auto_seq==(monitor?2u:0u)&&!allocs&&!owned);
  fprintf(stderr,"PASS Q short, release before start, replay guard, LVF pass, REC pass and idle diagnostics\n");
+ if(lumi_mode&&!vision){
+  static const S5FsSvc mock={.dir_list=folders,.read_all=picture_file};
+  static const S5SchedSvc jobs={.post_deferred=defer_pic};
+  photo_fs=&mock;sched=&jobs;
+  arm_photo(NULL);assert(!pending&&!photo_stage&&phase==READY);
+  sched=NULL;photo_fs=NULL;
+  fprintf(stderr,"PASS v4 photo action queued no SD job and kept READY\n");
+ }
  if(vision){
   static const S5FsSvc mock={.dir_list=folders,.read_all=picture_file};
   static const S5SchedSvc jobs={.post_deferred=defer_pic};

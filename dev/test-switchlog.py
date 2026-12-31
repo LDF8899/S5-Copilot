@@ -1,9 +1,9 @@
-"""Run with python3 dev/test-duolog.py under WSL/Linux. No camera or SD card required."""
+"""Run with python3 dev/test-switchlog.py under WSL/Linux. No camera or SD card required."""
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
-from import_duolog import CURVES, transfer
+from import_switchlog import CURVES, transfer
 
 root = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory() as tmp:
@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for i,xml in enumerate(samples,1):
         (src/f'PANA{i:04}.MOV').write_bytes(bytes([i])*2048)
         (src/f'PANA{i:04}.XMP').write_bytes(xml)
-    command=[sys.executable,str(root/'dev/import_duolog.py'),str(work/'card'),str(out)]
+    command=[sys.executable,str(root/'dev/import_switchlog.py'),str(work/'card'),str(out)]
     subprocess.run([*command,'--dry-run'],check=True,stdout=subprocess.PIPE)
     assert not out.exists()
     subprocess.run(command,check=True)

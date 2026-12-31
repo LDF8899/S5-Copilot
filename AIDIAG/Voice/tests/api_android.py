@@ -18,6 +18,7 @@ with tempfile.TemporaryDirectory() as d,contextlib.ExitStack() as stack:
     stack.callback(sp.call,[adb,"shell","rm","-f",folder+"/test.zip",folder+"/test.apk",folder+"/dummy.wav",folder+"/dummy.wav.1",folder+"/meter.jsonl"])
     check([adb,"push",dex,folder+"/test.zip"])
     apk="Lumi-field.apk" if "--field" in sys.argv else "S5Voice-dev.apk"
+    if "--trial" in sys.argv: apk="Lumi-trial.apk"
     check([adb,"push",str(base.parents[1]/"build"/apk),folder+"/test.apk"])
     check([adb,"shell","chmod","444",folder+"/test.zip",folder+"/test.apk"])
     extra=[]

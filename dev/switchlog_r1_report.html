@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SwitchLog R1 · 曲线试验和 IMX410 资料</title>
+<style>*{box-sizing:border-box}body{background:#101921;color:#eaf1f4;font:16px/1.8 "Segoe UI","Microsoft YaHei",sans-serif;margin:0}main{max-width:1120px;margin:auto;padding:4vw 3vw}small,a,b{color:#83e4cb}h1{font-size:clamp(26px,3.8vw,40px);line-height:1.3}h2{margin:38px 0 8px;border-top:1px solid #40515e;padding-top:20px}p,li{color:#c2cfda}section{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:10px;border-bottom:1px solid #354753;text-align:left}th{background:#1d303c}td:first-child{min-width:145px}article{padding:14px 20px;background:#1a2a35;border-left:3px solid #ffa262}em{font-style:normal;color:#ffa262}svg{width:100%;min-width:680px;display:block}a{text-underline-offset:4px}#scores td{white-space:nowrap;font-variant-numeric:tabular-nums}</style><main>
+<small>SWITCHLOG　/　R1　 ·　 DC-S5 V2.90　 ·　 ASSISTANT 4.1.0</small>
+<h1>中灰回到原厂位置后，差异留在哪里？</h1>
+<article>R1 只调整视频与取景的 G48 亮度表。两条 ARRI 曲线原样保留，RED 只改黑位上方第一个节点，另外四条取消全局曝光缩放。照片 G28 仍沿用旧版，取景和照片亮度可能不同。机内色域仍按 Panasonic V-Gamut 处理。</article>
+<h2>01　五条调整曲线与两条对照</h2>
+<p>下表按相同输入对比未缩放的原厂公式，单位为 10-bit 码值。全段从 −10 到约 +6.416 EV，另纳入各个网格节点。峰值是最大绝对偏差。此处的全段指标与旧手册的“扣除缩放后残差”口径不同。</p>
+<section id="scores">REPLACE_TABLE</section>
+<p><em>橙线为旧版减原厂</em>　·　<b>绿线为 R1 减原厂</b>。横轴是相对中灰的曝光档数，纵轴是码值差。各行同一刻度，越靠近零越接近原厂公式。</p>
+<section>REPLACE_SVG</section>
+<ul><li>RED 保留黑位和第二个正节点起的全部数值，降低第一个区间附近的最坏误差。黑位以下未动。</li>
+<li>Sony、DJI 的暗部仍受 48 段网格及项目单段增量上限 323 约束。Sony 在 −4 EV 附近低约 13.9 码。固定黑位和第一段宽度后，第一个正节点已经用满 323，单靠调整后续节点不能消除这里的偏差。323 是项目沿用的原厂表最大值，未确证为芯片极限。</li>
+<li>Canon、Nikon 在接近上限处对目标公式做二次压缩，再分段拟合。两者表末均为 1022.5，所有黑位以上节点严格递增。10-bit 整数量化仍可能合并相邻高光。未截顶的原厂参考末端分别为 1030.60、1028.86，不能直接写入 10-bit。</li>
+<li>本表不测噪声、色域或传感器动态范围。使用 R1 专用输入 LUT，后期不要再次加旧版 EV 补偿。仅在 R1 实验素材上使用。</li></ul>
+<h2>02　哪些机器有 IMX410 证据？</h2>
+<p><a href="https://www.sony-semicon.com/files/62/pdf/p-13_IMX410CQK_Flyer.pdf">Sony Semiconductor 产品资料</a>列出 IMX410CQK 的对角线 43.3 mm、有效约 2463 万像素、像元 5.94 μm。该规格只说明这一型号。相同像素数或同一系列无法证明封装后缀、读出模式、滤色阵列、白平衡或 ISP 相同。</p>
+<section><table><tr><th>机型</th><th>证据强度与来源</th><th>对 S5 的研究价值</th></tr>
+<tr><td>Sony α7 III</td><td><a href="https://www.techinsights.com/products/def-1806-802">TechInsights 器件分析目录</a>直接将机内芯片列为 IMX410。未引用付费报告内部数据。</td><td>用<a href="https://helpguide.sony.net/ilc/1720/v1/en/print.pdf#page=245">索尼原厂 PP8 / PP9</a>核对 S-Log3 与两种色域配对，避免混用 S-Gamut3.Cine 与 S-Gamut3。</td></tr>
+<tr><td>Nikon Z6 一代</td><td><a href="https://landingfield.wordpress.com/2021/05/10/decoding-the-slvs-ec-protocol-from-imx410bqt/">独立实物记录</a>正文称取自 Z6 的样本标记为 IMX410BQJ。标题另有 BQT，不据标题认定 Z6 后缀。</td><td>可参考<a href="https://www.nikonusa.com/learn-and-explore/c/tips-and-techniques/what-is-nikon-n-log-and-should-i-use-it-to-record-video">尼康 N-Log 工作流</a>，区分外录与内录，复核电平。</td></tr>
+<tr><td>Nikon Z6 II</td><td><a href="https://www.qhyccd.cn/discontinued-products/">QHY 官方产品说明</a>称同规格。属于旁证，未获尼康原厂料号。</td><td>不要从一代 Z6 的实物记录推定二代完全相同。</td></tr>
+<tr><td>Panasonic S5、S1、S1H</td><td><a href="https://www.fx361.com/page/2024/0731/24717523.shtml">媒体盘点</a>列入 IMX410 家族。本次未找到一代 S5 的独立芯片标记证据。</td><td><a href="https://www.panasonic.com/uk/consumer/cameras-camcorders/lumix-mirrorless-cameras/lumix-s-full-frame-cameras/dc-s5.html">S5 官方规格</a>确认 V-Log 原生 ISO 640 / 4000。先分开测试两档，当前 G48 拟合只依赖 S5 表格。</td></tr>
+<tr><td>Sigma fp</td><td><a href="https://www.sigma-global.com/en/cameras/fp/?tab=support">适马规格</a>确认 2460 万像素全画幅背照式，型号来自媒体，不能独立定案。</td><td>CinemaDNG 可供研究 RAW 处理。跨机对照需重新标定，不套用其矩阵。</td></tr>
+<tr><td>α7C、Zf、D780、S9、S5II / IIX</td><td>同一篇媒体盘点提及，暂列候选，缺逐机型号证据。</td><td>不据此推断新一代对焦、ISP 或插件兼容性。</td></tr>
+<tr><td>天文相机</td><td><a href="https://www.zwoastro.com/product/asi2400mc-pro/">ZWO ASI2400MC Pro</a>、<a href="https://qhyccd.com/discontinued-products/">QHY410C</a>、<a href="https://www.touptek-astro.com/dl_manual/SkyEye24AC_en.pdf#page=3">ToupTek SkyEye24AC</a> 均由各自厂商点名 IMX410。</td><td>可看增益与噪声测量方法。制冷、曝光和读出链不同，不能把绝对数据移植到 S5。</td></tr></table></section>
+<h2>03　社区项目里最值得借鉴的做法</h2>
+<p><b>尼康 Z8 的实拍报告最有用。</b> Z8 在这里仅作方法参考，不列入 IMX410 机型。<a href="https://github.com/XinmiaoZhao/NikonFirmwarePatch/blob/main/docs/log-colour-report.md">XinmiaoZhao 的色彩报告</a>把机内 H.265 和同场 N-RAW 解码到相同线性空间，用三块中性灰对齐曝光与白平衡，另用 48 块色片统计 ΔE00，并保留八块未参与拟合的样本。</p>
+<p>作者在模型对照中报告，仅更换矩阵与曲线时，Log3G10 和 S-Log3 的 ΔE00 P95 为 8.77 和 7.80；完整补偿后为 0.57 和 0.53。这些是 Z8 的模拟结果，不能当作 S5 实测。对我们最重要的提示是检查既有色相处理是否影响深蓝和高饱和色。即使找到色彩矩阵，也要独立验证。</p>
+<ul><li><a href="https://github.com/PIPA12344/NikonFirmwarePatch-04.18">NikonFirmwarePatch 04.23 分支</a>记录 Log、色域和监看辅助的联动。该分支使用 S-Gamut3，另一份报告用 S-Gamut3.Cine，预设不能直接互换。</li>
+<li><a href="https://github.com/LumiMod/Luminol">Luminol</a>、<a href="https://github.com/mokehammer/luminol-s5-plugin-overlays">双 LUT 项目</a>和<a href="https://github.com/kongbai9420/lumix-s5-luminol-tools">S5 工具集</a>适合参考监看、照片处理、配置恢复和 LUT 管理。不能凭监看或 JPEG 生效断言视频色域已变。</li>
+<li><a href="https://github.com/jhihhe/Jhih-FilmLab">Sigma fp FilmLab</a>主要使用机内照片参数和配方切换。<a href="https://github.com/jcx396905-gif/recipe-lab-sony-pmca-cn">Sony Recipe Lab 中文版</a>注明不支持 α7 III。可以借鉴 UI，不应按传感器家族判断插件能否通用。</li></ul>
+<h2>04　接下来的验证</h2><p>LP5 仍关闭 SwitchLog，固定 ISO 640 和 5600 K，用同一张 01 号卡拍标准、V-Log、标准、V-Log。R1 另开一轮，先以 V-Log 与 Sony 交替复拍，专查 −4 EV；再用 Canon、Nikon 验证高光是否提前合并。用第三张灰阶卡做曝光包围，08 号混合色保留到最后。参考片和试验片先按实际电平解码，保留灰阶校正前后的数据，避免把中灰误差调没。S5 的 V-Log 是相对基准，不替代 RAW 或绝对光谱测量。</p>
+<small>离线正文与图表已内嵌，外部链接仅用于回查来源。R1 是 G48 试验版本，未完成实体机录制和 Resolve 应用内验收。</small></main></html>
