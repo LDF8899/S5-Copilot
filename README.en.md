@@ -4,11 +4,11 @@
 
 [简体中文](README.md)　·　**English**
 
-**Meet LUMI, a voice assistant for the original Panasonic LUMIX S5 (DC-S5).**
+**Two plugins for the original Panasonic LUMIX S5 · LUMI and SwitchLog**
 
-Hold the Q button to ask a photography question. Read the answer in your viewfinder.
+Hold Q to ask LUMI a question. Tap Q to select a Log curve in the stock quick menu.
 
-[Camera compatibility](#camera-compatibility) · [Try it](#try-it) · [How it works](#how-it-works) · [Contribute](#contribute)
+[SwitchLog](#switchlog) · [Camera compatibility](#camera-compatibility) · [Try it](#try-it) · [How it works](#how-it-works) · [Contribute](#contribute)
 
 <a href="assets/lumi/concept-01.png"><img src="assets/lumi/concept-01.png" width="37%" alt="LUMI character study with a lens for a face and a red shutter button"></a> <a href="assets/lumi/viewfinder.gif"><img src="assets/lumi/viewfinder.gif" width="60%" alt="Animated viewfinder preview showing LUMI listening, thinking and answering in a speech bubble"></a>
 
@@ -16,7 +16,32 @@ Hold the Q button to ask a photography question. Read the answer in your viewfin
 
 </div>
 
-## A question between takes
+## SwitchLog
+
+Choose the curves you want in the plugin settings. In live view, tap Q, select Photo Style and turn the dial to the right of Panasonic V-Log. Only LogC3 appears by default. You can enable all seven at once.
+
+[![Simulated Q menu scrolling through seven Log curves with the selection in amber](AIDIAG/Voice/dist/SwitchLog-4.1.0/q-scroll.gif)](AIDIAG/Voice/dist/SwitchLog-4.1.0/q-seven.png)
+
+<sub>Simulated menu, in order from left to right. ARRI LogC3 EI 800, ARRI LogC4, RED Log3G10, Sony S-Log3, Canon C-Log3, Nikon N-Log and DJI D-Log. Click for all seven positions.</sub>
+
+| Version | What changes | Files and guides |
+| --- | --- | --- |
+| Standard | Original seven profiles | [Plugin](AIDIAG/Voice/dist/SwitchLog-4.1.0/MODS/lc3curve.s5p) · [Setup](AIDIAG/Voice/多Log曲线.md) · [Resolve](dev/resolve_guide.html) |
+| R1 experiment | Revised video curves. Both ARRI profiles stay unchanged. Sony, Canon, Nikon and DJI drop global input scaling. | [Plugin](AIDIAG/Voice/dist/SwitchLog-R1/MODS/lc3curve.s5p) · [Setup](dev/SwitchLog-R1.md) · [Resolve](AIDIAG/Voice/dist/SwitchLog-R1/Resolve/使用指南.html) |
+
+**Install** on a first-generation DC-S5 running V2.90 with S5 Assistant 4.1.0. Power off and back up `MODS/lc3curve.s5p` and `MODS/LIST.TXT`. Install one version in `MODS`. Keep exactly one `lc3curve.s5p` line in the list and preserve the other entries. Restart and test a short clip.
+
+**Record** after checking the selected curve and XMP Ready. Wait about three seconds after stopping and check for XMP OK. Keep the original clip and its matching sidecar together, for example `PANA0966.MOV` and `PANA0966.XMP`.
+
+**Grade** with the tools matching the recorded version. In DaVinci YRGB, use the matching 1D LUT to recover V-Log, then a CST from Panasonic V-Gamut / V-Log to DaVinci Wide Gamut / Intermediate. The matching DCTL replaces both steps. Treat the source gamut as V-Gamut until in-camera gamut conversion is verified.
+
+<a href="AIDIAG/Voice/dist/SwitchLog-4.1.0/01-compare.png"><img src="AIDIAG/Voice/dist/SwitchLog-4.1.0/01-compare.png" width="41%" alt="Standard G48 profiles compared with published manufacturer functions"></a> <a href="AIDIAG/Voice/dist/SwitchLog-4.1.0/02-stops.png"><img src="AIDIAG/Voice/dist/SwitchLog-4.1.0/02-stops.png" width="56%" alt="10-bit code values allocated per exposure stop for seven profiles and V-Log"></a>
+
+<sub>Click to enlarge. The left chart compares standard G48 profiles with published curves. The right chart shows 10-bit code values per stop. Both are mathematical models. For S-Log3, 18% gray moves from about 399 in the standard version to 420 in R1.</sub>
+
+[Curve handbook (PDF)](AIDIAG/Voice/dist/SwitchLog-4.1.0/SwitchLog曲线手册.pdf) · [R1 comparison](AIDIAG/Voice/dist/SwitchLog-R1/R1研究报告.html) · [Screen targets](dev/switchlog_charts/README.md)
+
+## LUMI · A question between takes
 
 **“I’m shooting at 25 fps. Why does the movement look so choppy?”**
 

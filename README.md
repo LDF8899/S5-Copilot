@@ -4,11 +4,11 @@
 
 **简体中文**　·　[English](README.en.md)
 
-**噜咪 LUMI · 住在一代 LUMIX S5 取景器里的摄影副驾**
+**一代 LUMIX S5 的两款插件　·　噜咪 LUMI 语音助手　·　SwitchLog 多 Log 曲线**
 
-*A voice assistant for the original Panasonic LUMIX S5 (DC-S5). Hold Q to ask a question and read the reply in the viewfinder.*
+长按 Q 向噜咪提问，短按 Q 打开原厂快捷菜单，拨动拨轮切换 Log 曲线。
 
-[快速体验](#快速体验)　·　[开发进度](AIDIAG/Voice/开发进度.md)　·　[研究成果](AIDIAG/research/噜咪研究成果.md)　·　[开发路线](ROADMAP.md)　·　[技术研究](AIDIAG/research/camera_telemetry_and_vision.md)　·　[参与项目](#参与项目)
+[SwitchLog](#switchlog)　·　[噜咪快速体验](#快速体验)　·　[开发进度](AIDIAG/Voice/开发进度.md)　·　[研究成果](AIDIAG/research/噜咪研究成果.md)　·　[开发路线](ROADMAP.md)　·　[技术研究](AIDIAG/research/camera_telemetry_and_vision.md)　·　[参与项目](#参与项目)
 
 <a href="assets/lumi/concept-01.png"><img src="assets/lumi/concept-01.png" width="37%" alt="噜咪角色设定，镜头脸、红色快门和三种表情"></a> <a href="assets/lumi/viewfinder.gif"><img src="assets/lumi/viewfinder.gif" width="60%" alt="取景器动画演示，噜咪聆听、思考、挥手，再用聊天气泡回答"></a>
 
@@ -16,13 +16,40 @@
 
 </div>
 
-## 2026-12-31 研究更新
+## SwitchLog
 
-[研究总览与复现步骤](AIDIAG/research/2026-12-31.md) · [噜咪 PB03 回放点评](AIDIAG/research/噜咪PB03回放点评.md) · [SwitchLog 多选版](AIDIAG/Voice/多Log曲线.md) · [R1 曲线试验](dev/SwitchLog-R1.md) · [电子色卡](dev/switchlog_charts/README.md)
+**把常用的 Log 曲线放进相机的 Q 菜单。** 在插件页勾选需要的曲线，回到取景画面，短按 Q 进入「照片格调」，从原厂 V-Log 向右拨就能依次选用。默认只显示 LogC3，也可以同时勾选七条。
 
-噜咪 0.7.6 已接入回放问答，当前仅识别部分卡 1 RAW 详情页，实机问答待验证。SwitchLog 提供七条曲线，普通版和 R1 使用各自配套的达芬奇还原工具。机内品牌色域转换仍在研究中。
+[![SwitchLog 七档 Q 菜单模拟，琥珀色表示当前选中的曲线](AIDIAG/Voice/dist/SwitchLog-4.1.0/q-scroll.gif)](AIDIAG/Voice/dist/SwitchLog-4.1.0/q-seven.png)
 
-## 眼睛留在取景器里，按住 Q 问一句
+<sub>Q 菜单模拟演示，点击查看七档静态图。依次为 ARRI LogC3 EI 800、ARRI LogC4、RED Log3G10、Sony S-Log3、Canon C-Log3、Nikon N-Log 和 DJI D-Log。</sub>
+
+### 选哪个版本？
+
+| 版本 | 适用场景 | 插件与说明 |
+| --- | --- | --- |
+| 普通版 | 使用原有七条曲线，继续处理普通版素材 | [下载插件](AIDIAG/Voice/dist/SwitchLog-4.1.0/MODS/lc3curve.s5p) · [多选与导入](AIDIAG/Voice/多Log曲线.md) · [达芬奇指南](dev/resolve_guide.html) |
+| R1 试验版 | 测试新的视频亮度分配。两条 ARRI 曲线不变，Sony、Canon、Nikon 和 DJI 取消全局输入缩放 | [下载插件](AIDIAG/Voice/dist/SwitchLog-R1/MODS/lc3curve.s5p) · [R1 说明](dev/SwitchLog-R1.md) · [达芬奇指南](AIDIAG/Voice/dist/SwitchLog-R1/Resolve/使用指南.html) |
+
+**安装**　仅适用于一代 DC-S5 V2.90 和 S5 助手 4.1.0。关机后备份运行卡上的 `MODS/lc3curve.s5p` 和 `MODS/LIST.TXT`。两个版本同名，选一个放进 `MODS`，确认清单里只有一行 `lc3curve.s5p`，保留其他插件。重启后先试录一段，核对画面与旁挂文件。
+
+**拍摄**　录制前确认曲线名称和 `XMP Ready`。停录后等约 3 秒，看到 `XMP OK` 再换卡或关机。原片保留松下编号，曲线名称和版本指纹写入同名文件，例如 `PANA0966.MOV` 和 `PANA0966.XMP`。导入时一起复制。
+
+**达芬奇还原**　按拍摄版本选择工具。在普通 DaVinci YRGB 项目中，先用对应的 1D LUT 还原到 V-Log，再用 CST 从 Panasonic V-Gamut / V-Log 转到 DaVinci Wide Gamut / Intermediate。使用配套 DCTL 时跳过这两步。插件调整亮度曲线，机内色域仍按 V-Gamut 处理，不能仅凭 LogC3 的名字就指定 ARRI Wide Gamut。
+
+### 同一档曝光，七条曲线怎么分配亮度？
+
+<a href="AIDIAG/Voice/dist/SwitchLog-4.1.0/01-compare.png"><img src="AIDIAG/Voice/dist/SwitchLog-4.1.0/01-compare.png" width="41%" alt="普通版七条 G48 曲线与品牌公式的叠图及误差"></a> <a href="AIDIAG/Voice/dist/SwitchLog-4.1.0/02-stops.png"><img src="AIDIAG/Voice/dist/SwitchLog-4.1.0/02-stops.png" width="56%" alt="普通版七条曲线和原厂 V-Log 每档曝光分配的 10-bit 码值"></a>
+
+<sub>左图对照普通版 G48 表与品牌公开公式，右图显示每增加一档曝光分配的 10-bit 码值。点击可放大。图中是数学计算结果，实拍编码与色域仍待验证。</sub>
+
+以 S-Log3 为例，18% 灰在普通版约为 **399**，R1 约为 **420**，更接近公开公式。两版素材要分别还原。
+
+[曲线手册 PDF](AIDIAG/Voice/dist/SwitchLog-4.1.0/SwitchLog曲线手册.pdf) · [交互手册](AIDIAG/Voice/dist/SwitchLog-4.1.0/SwitchLog曲线手册.html) · [R1 对照报告](AIDIAG/Voice/dist/SwitchLog-R1/R1研究报告.html) · [九张电子色卡](dev/switchlog_charts/README.md) · [研究记录与复现步骤](AIDIAG/research/2026-12-31.md)
+
+## 噜咪 LUMI · 眼睛留在取景器里，按住 Q 问一句
+
+[0.7.6 回放点评说明](AIDIAG/research/噜咪PB03回放点评.md) · [开发进度](AIDIAG/Voice/开发进度.md)
 
 **「我在拍 25 帧视频，想让动作看起来自然一点，快门该怎么调？」**
 
