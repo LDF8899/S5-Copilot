@@ -16,6 +16,17 @@ static const char *const log_curve_labels[LOG_CURVE_TOTAL] = {
     "DJI D-Log",
 };
 
+static const char *const log_reference[LOG_CURVE_TOTAL] = {
+    "--",
+    "400 / +0.00 EV",
+    "285 / +0.00 EV",
+    "341 / +0.00 EV",
+    "399 / +0.29 EV",
+    "336 / +0.18 EV",
+    "357 / +0.18 EV",
+    "401 / +0.09 EV",
+};
+
 static const char *const log_extra_names[LOG_CURVE_EXTRA] = {
     "ARRI LogC4",
     "RED Log3G10",

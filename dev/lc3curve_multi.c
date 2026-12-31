@@ -1,5 +1,5 @@
 /* Experimental DC-S5 2.90 video and still gamma. Q and Photo Style share a session choice.
- * No SD/KV, RGB or chroma correction, exposure changes or metadata override.
+ * Only new XMP sidecars on SD. Only Q favorites in KV. No RGB or chroma correction, exposure changes or metadata override.
  * G48 preview/video and two G28 photo lanes. The camera supplies its own grid.
  * Requires reboot-only lifetime and exclusive HookSvc v3. The in_flight
  * count is diagnostic/UI coordination only; it never permits code reuse.
@@ -52,6 +52,8 @@ _Static_assert(((QTURN | STRIP_FN) & 3u) == 0, "aligned Q calls only");
 #define COUNT(x) (sizeof(x) / sizeof((x)[0]))
 
 static const S5TrEntry k_lc3v_tr[] = {
+    TRANSLATION("lc3v.clip", S5_LANG_EN, "Clip XMP"),
+    TRANSLATION("lc3v.clip", S5_LANG_ZH, "素材 XMP"),
     TRANSLATION("lc3v.colour", S5_LANG_EN, "Native gamut (unchanged)"),
     TRANSLATION("lc3v.colour", S5_LANG_ZH, "原有色域（未转换）"),
     TRANSLATION("lc3v.enable", S5_LANG_EN, "Log curve"),
@@ -72,8 +74,24 @@ static const S5TrEntry k_lc3v_tr[] = {
     TRANSLATION("lc3v.next", S5_LANG_ZH, "回到取景后再核对当前曲线"),
     TRANSLATION("lc3v.offline", S5_LANG_EN, "Curve UI unavailable"),
     TRANSLATION("lc3v.offline", S5_LANG_ZH, "曲线接口未就绪"),
+    TRANSLATION("lc3v.q1", S5_LANG_EN, "Q  ARRI LogC3"),
+    TRANSLATION("lc3v.q1", S5_LANG_ZH, "Q  ARRI LogC3"),
+    TRANSLATION("lc3v.q2", S5_LANG_EN, "Q  ARRI LogC4"),
+    TRANSLATION("lc3v.q2", S5_LANG_ZH, "Q  ARRI LogC4"),
+    TRANSLATION("lc3v.q3", S5_LANG_EN, "Q  RED Log3G10"),
+    TRANSLATION("lc3v.q3", S5_LANG_ZH, "Q  RED Log3G10"),
+    TRANSLATION("lc3v.q4", S5_LANG_EN, "Q  Sony S-Log3"),
+    TRANSLATION("lc3v.q4", S5_LANG_ZH, "Q  Sony S-Log3"),
+    TRANSLATION("lc3v.q5", S5_LANG_EN, "Q  Canon C-Log3"),
+    TRANSLATION("lc3v.q5", S5_LANG_ZH, "Q  Canon C-Log3"),
+    TRANSLATION("lc3v.q6", S5_LANG_EN, "Q  Nikon N-Log"),
+    TRANSLATION("lc3v.q6", S5_LANG_ZH, "Q  Nikon N-Log"),
+    TRANSLATION("lc3v.q7", S5_LANG_EN, "Q  DJI D-Log"),
+    TRANSLATION("lc3v.q7", S5_LANG_ZH, "Q  DJI D-Log"),
     TRANSLATION("lc3v.record", S5_LANG_EN, "Stop recording before switching"),
     TRANSLATION("lc3v.record", S5_LANG_ZH, "请先停止录像再切换"),
+    TRANSLATION("lc3v.ref", S5_LANG_EN, "18% gray / post EV"),
+    TRANSLATION("lc3v.ref", S5_LANG_ZH, "18% 灰码值 / 后期补偿"),
     TRANSLATION("lc3v.shadow", S5_LANG_EN, "Current curve"),
     TRANSLATION("lc3v.shadow", S5_LANG_ZH, "当前曲线"),
     TRANSLATION("lc3v.tab", S5_LANG_EN, "Log curves"),
@@ -106,6 +124,29 @@ static Packet extra_packets[LOG_CURVE_EXTRA];
 static uint32_t extra_tags[LOG_CURVE_EXTRA];
 static uint32_t chosen_curve, armed_curve, last_curve = 1u;
 enum { LOG_CURVE_MAX = LOG_CURVE_TOTAL - 1 };
+/* One bit per user-visible Q slot. The active gamma remains a single ID.
+ * A direct selection outside the set stays reachable until the user leaves it. */
+#define Q_ALL ((1u<<LOG_CURVE_MAX)-1u)
+static uint32_t q_pins=1u, q_dirty;
+static const S5KvSvc *q_kv;
+static S5KvHandle q_handle=S5_KV_INVALID_HANDLE;
+static uint32_t q_bit(uint32_t c) {
+    return c && c<=LOG_CURVE_MAX ? 1u<<(c-1u) : 0u;
+}
+static uint32_t q_count(uint32_t mask) {
+    uint32_t n=0;
+    while (mask) { mask&=mask-1u; ++n; }
+    return n;
+}
+static uint32_t q_nth(uint32_t mask,uint32_t rank) {
+    for (uint32_t c=1;c<=LOG_CURVE_MAX;c++)
+        if ((mask&q_bit(c)) && rank && !--rank) return c;
+    return 0;
+}
+static uint32_t q_rank(uint32_t mask,uint32_t c) {
+    uint32_t bit=q_bit(c);
+    return (mask&bit) ? 1u+q_count(mask&(bit-1u)) : 0u;
+}
 static const S5UiSvc *ui;
 static const S5HookSvcV3 *hooks;
 static const S5SysSvc *sys;
@@ -813,6 +854,12 @@ _Static_assert(sizeof(Glyph)==16u && sizeof(MarkLayer)==8u && sizeof(MarkPath)==
 static const MarkLayer layers[]={{7u,&artwork[0]},{7u,&artwork[1]},{7u,&artwork[2]}};
 static const MarkLayer *const planes[]={layers,layers+1,layers+2};
 static const Glyph logo={11u,37u,15u,0u,COUNT(planes),planes};
+#define CURVE_MARK(i) \
+    static const MarkPath art##i[]={MARK(ink_##i##_0),MARK(ink_##i##_1),MARK(ink_##i##_2)}; \
+    static const MarkLayer layers##i[]={{7u,art##i},{7u,art##i+1},{7u,art##i+2}}; \
+    static const MarkLayer *const planes##i[]={layers##i,layers##i+1,layers##i+2}; \
+    static const Glyph logo##i={11u,37u,15u,0u,COUNT(planes##i),planes##i}
+#include "lc3curve_marks.h"
 typedef void (*GlyphFn)(const uint32_t *,const Glyph *,int32_t,int32_t);
 typedef void (*Immediate)(const uint32_t *,const Glyph *,int32_t,int32_t,uint32_t,uint32_t);
 
@@ -834,11 +881,12 @@ static int visible_mark(const uint32_t *ctx,int32_t x,int32_t y) {
 static void mark_call(const uint32_t *ctx,const Glyph *glyph,int32_t x,int32_t y) {
     __atomic_add_fetch(&in_flight,1u,__ATOMIC_ACQ_REL);
     GlyphFn next=(GlyphFn)LOAD(next_mark);
-    if (LOAD(armed_curve)==1u &&
+    uint32_t ac=LOAD(armed_curve);
+    if (ac && ac<COUNT(marks) &&
         (uintptr_t)glyph==0x0873ecf4u && (uintptr_t)ctx==0x0b3b5ee8u &&
         x>=530 && x<=646 && y>=0 && y<=450 &&
         visible_mark(ctx,x,y) &&
-        (details() || parent_list()) && face_allowed() &&
+        (details() || parent_list()) && face_allowed() && ac==LOAD(armed_curve) &&
         glyph->format==11u && glyph->width==37u && glyph->height==15u &&
         glyph->flags==0u && glyph->count==1u && (uintptr_t)glyph->layer==0x0873f2f8u &&
         (uintptr_t)glyph->layer[0]==0x0873f2f0u && glyph->layer[0]->color==7u) {
@@ -848,7 +896,7 @@ static void mark_call(const uint32_t *ctx,const Glyph *glyph,int32_t x,int32_t y
         local[8]=0u;
         local[9]=(29u<<16)|73u;
         local[24]=0u;
-        ((Immediate)(uintptr_t)GLYPH_FN)(local,&logo,x,y,0x40000000u,0x40000000u);
+        ((Immediate)(uintptr_t)GLYPH_FN)(local,marks[ac],x,y,0x40000000u,0x40000000u);
         SAVE(last_badge,read16(PAGE));
         __atomic_add_fetch(&mark_hits,1u,__ATOMIC_RELAXED);
     } else next(ctx,glyph,x,y);
@@ -897,6 +945,9 @@ static void split_curve(uint32_t c,char *a,uint32_t acap,char *b,uint32_t bcap) 
     while (s[i] && j+1u<bcap) b[j++]=s[i++];
     b[j]=0;
     if (!a[0]) { a[0]='L'; a[1]='o'; a[2]='g'; a[3]=0; }
+}
+static uint32_t q_mask(void) {
+    return LOAD(q_pins) | (chosen() ? q_bit(shown_curve()) : 0u);
 }
 static void join(void) {
     if (!LOAD(armed)) {
@@ -986,18 +1037,25 @@ static uint32_t turn_call(uint32_t back) {
     int scope = back <= 1u && own_calls() && !read8(RECORDING) && focused() &&
                 LOAD(hud_on) && LOAD(surface_ok) && LOAD(position);
     uint32_t before = scope ? read16(CURSOR) : 0xffffu;
-    if (scope && before==10u) {
-        int logc=chosen();
-        if (back && logc) {
-            start_pan(0u);
+    uint32_t mask=scope ? q_mask() : 0u;
+    uint32_t count=q_count(mask);
+    if (scope && before==10u && count) {
+        uint32_t rank=chosen() ? q_rank(mask,shown_curve()) : 0u;
+        if ((back && rank) || (!back && rank<count)) {
+            uint32_t dest=back ? rank-1u : rank+1u;
+            if (!rank || !dest) start_pan(!back);
+            else SAVE(pan,0u);
             SAVE(joining,0u);
-            disarm();
-            goto done;
-        }
-        if (!back && !logc) {
-            start_pan(1u);
-            join();
-            if (settled() && hash_bytes(SHADOW,120u)==TAG_STOCK) engage();
+            if (LOAD(armed)) disarm();
+            if (dest) {
+                uint32_t c=q_nth(mask,dest);
+                SAVE(last_curve,c);
+                join();
+                /* A move between inserted cells cannot wait for a stock
+                 * packet. Retiring the old generation invalidated its receipt. */
+                if (settled() && (rank || hash_bytes(SHADOW,120u)==TAG_STOCK)) engage();
+            }
+            SAVE(q_dirty,1u);
             goto done;
         }
     }
@@ -1008,7 +1066,8 @@ static uint32_t turn_call(uint32_t back) {
         if (after!=10u) {
             SAVE(joining,0u);
             if (LOAD(armed)) disarm();
-        } else if (scope && back && before != 10u) {
+        } else if (scope && back && before != 10u && count) {
+            SAVE(last_curve,q_nth(mask,count));
             join();
             if (settled() && hash_bytes(SHADOW,120u)==TAG_STOCK) engage();
         }
@@ -1150,7 +1209,7 @@ static int lut_photo_confirmed(void) {
     if (read8(DIAL)==MOVIE) return -1;
     uint32_t seq=LOAD(photo_seq), token=LOAD(armed), task=LOAD(photo_seen);
     uint32_t result,modes;
-    return !(seq&1u) && token && token==LOAD(first_ok) && still_dial(read8(DIAL)) &&
+    return LOAD(armed_curve)==1u && !(seq&1u) && token && token==LOAD(first_ok) && still_dial(read8(DIAL)) &&
            own_calls() && plain_source() && photo_status(&result,&modes) &&
            result==0u && modes==MODES_CHECKED && read32(TIMER)-LOAD(photo_ms)<15000u &&
            seq==LOAD(photo_seq) && task==LOAD(photo_seen) && token==LOAD(armed);
@@ -1209,6 +1268,36 @@ static void toast(const char *key) {
 static __attribute__((used, section(".text.s5_plugin_entry"))) int32_t get_enabled(void *ctx) {
     (void)ctx;
     return LOAD(armed) != 0u;
+}
+static void q_restore(const S5PluginCtx *ctx) {
+    (void)ctx;
+    uint32_t mask;
+    if (q_handle!=S5_KV_INVALID_HANDLE && !q_kv->get_u32(q_handle,"qmask",&mask) && !(mask&~Q_ALL)) {
+        SAVE(q_pins,mask);
+        if (mask && !LOAD(armed)) SAVE(last_curve,q_nth(mask,1u));
+    }
+}
+static int32_t q_get(void *ctx) {
+    return !!(LOAD(q_pins)&q_bit((uint32_t)(uintptr_t)ctx));
+}
+static void q_set(void *ctx,int32_t value) {
+    uint32_t c=(uint32_t)(uintptr_t)ctx, bit=q_bit(c);
+    if (!bit || (uint32_t)value>1u) return;
+    if (read8(RECORDING)) { toast(GAMMA_PREFIX ".record"); return; }
+    uint32_t mask=LOAD(q_pins);
+    mask=value ? mask|bit : mask&~bit;
+    SAVE(q_pins,mask);
+    if (!value && (LOAD(armed_curve)==c || LOAD(chosen_curve)==c)) {
+        SAVE(joining,0u);
+        disarm();
+    }
+    if (!LOAD(armed) && mask && !(mask&q_bit(LOAD(last_curve))))
+        SAVE(last_curve,q_nth(mask,1u));
+    SAVE(pan,0u);
+    SAVE(position,0u);
+    SAVE(surface_ok,0u);
+    SAVE(q_dirty,1u);
+    if (q_handle!=S5_KV_INVALID_HANDLE) q_kv->set_u32(q_handle,"qmask",mask);
 }
 static int32_t get_curve(void *ctx) {
     (void)ctx;
@@ -1282,12 +1371,17 @@ static void fingerprint(void *ctx, char *buf, uint32_t cap) {
                 } else s=why ? "EI800 LV / G28 ?" : S5_UI_TR(ui,"lc3v.gswap");
             }
         } else if (ac>=1u && ac<=LOG_CURVE_MAX && h==tag_for(ac) && acknowledged()) {
-            const char *n=name_for(ac);
-            if (!still_dial(read8(DIAL))) s=n;
-            else {
-                uint32_t i=0u;
-                while (n[i] && i+4u<cap) { buf[i]=n[i]; ++i; }
-                buf[i++]=' '; buf[i++]='L'; buf[i++]='V'; buf[i]=0;
+            s=name_for(ac);
+            if (still_dial(read8(DIAL))) {
+                uint32_t why, modes;
+                const char *suffix=" LV";
+                if (photo_status(&why,&modes))
+                    suffix=(!why && modes==MODES_CHECKED) ? " G28" : " G28 ?";
+                if (!buf || !cap) return;
+                copy_label(buf,cap,s);
+                uint32_t i=0;
+                while (buf[i]) ++i;
+                copy_label(buf+i,cap-i,suffix);
                 return;
             }
         }
@@ -1358,7 +1452,14 @@ static uint32_t positive_f32(uint32_t x) {
     uint32_t n=31u-(uint32_t)__builtin_clz(x);
     return ((127u+n)<<23) | ((x<<(23u-n))&0x7fffffu);
 }
-static int live_letters(int32_t height, int32_t a, int32_t b) {
+/* Keep the 24 px baseline and right edge. Compress only the longer line.
+ * Positive Q12 to float bits avoids a floating-point runtime on the camera. */
+static uint32_t line_scale(uint32_t width, uint32_t limit) {
+    if (width<=limit) return 0x3f800000u;
+    return positive_f32((limit<<12)/width) - (12u<<23);
+}
+static int live_letters(int32_t height, const char *first, const char *second,
+                        int32_t a, int32_t b, uint32_t right, uint32_t rgba) {
     if (!read32(0x0b14bf4cu) || read16(0x072a09b6u)!=0x2200u ||
         read16(0x072a09beu)!=0xb570u || read32(0x072a09f0u)!=0x47f0e92du ||
         read16(0x072a0a42u)!=0x7a30u || read16(0x072a0a44u)!=0xb3e8u ||
@@ -1378,13 +1479,14 @@ static int live_letters(int32_t height, int32_t a, int32_t b) {
     lc_vg_get_matrix(matrix);
     int good=1;
     for (int line=0; line<2; ++line) {
-        uint32_t path=lc_text_create_path(font,line ? "LogC3" : "ARRI");
+        uint32_t path=lc_text_create_path(font,line ? second : first);
         if (!path) { good=0; break; }
         lc_vg_load_identity();
-        lc_vg_translate(positive_f32(246u-(uint32_t)(line ? b : a)),
+        uint32_t width_px=(uint32_t)(line ? b : a), limit=line ? 78u : 60u;
+        lc_vg_translate(positive_f32(right-(width_px>limit ? limit : width_px)),
                         positive_f32((uint32_t)height-(line ? 30u : 6u)));
-        lc_vg_scale(0x3f800000u,0xbf800000u);
-        good=lc_text_draw_path(draw,path,0xfafafaffu)==0;
+        lc_vg_scale(line_scale(width_px,limit),0xbf800000u);
+        good=lc_text_draw_path(rgba ? font : draw,path,rgba ? rgba : 0xfafafaffu)==0;
         lc_text_release_path(path);
         /* The stock routine uses transient paints. Never leak its handles
          * into another HUD, including on the error path. */
@@ -1402,36 +1504,31 @@ static int live_letters(int32_t height, int32_t a, int32_t b) {
 }
 
 
-static int badge(int32_t cx, int32_t top, uint8_t ink) {
-    /* ARRI keeps the original rays + two-line mark; other curves use their
-     * own two-line name without implying ARRI colour science. */
-    uint32_t c=shown_curve();
-    if (c!=1u) {
-        char first[12], second[20];
-        split_curve(c,first,sizeof first,second,sizeof second);
-        int32_t a=ui->gfx_measure_text(1u,first);
-        int32_t b=ui->gfx_measure_text(1u,second);
-        if (a<1 || b<1 || a>104 || b>104) return 0;
-        ui->gfx_draw_text(cx-a/2,top,1u,ink,first);
-        if (second[0]) ui->gfx_draw_text(cx-b/2,top+24,1u,ink,second);
-        return 1;
+static int surface_height(void);
+/* SDK style 1 is 24 px. Style 0 is larger, so fit long rows by scaling
+ * the camera font path horizontally, never by changing to style 0. */
+static int badge_for(uint32_t c, int32_t cx, int32_t top, uint8_t ink) {
+    char first[12], second[20];
+    split_curve(c,first,sizeof first,second,sizeof second);
+    int32_t a=ui->gfx_measure_text(1u,first), b=ui->gfx_measure_text(1u,second);
+    uint32_t rgba=ink==S5_UI_COL_AMBER ? 0xffb316ffu :
+                  ink==S5_UI_COL_DARK ? 0x101010ffu : 0xffffffffu;
+    if (a>0 && b>0 && a<=60 && b<=78) {
+        ui->gfx_draw_text(cx+48-a,top,1u,ink,first);
+        ui->gfx_draw_text(cx+48-b,top+24,1u,ink,second);
+    } else {
+        int height=surface_height();
+        if (a<1 || b<1 || a>120 || b>144 || height<top+48 ||
+            !live_letters(height-top+6,first,second,a,b,(uint32_t)(cx+48),rgba)) {
+            static const char *const compact[]={"V","C3","C4","3G10","S3","C-L3","N","D"};
+            return text_at(cx,top+12,96,1u,ink,compact[c<=LOG_CURVE_MAX ? c : 0u]);
+        }
     }
-    /* S-series layout. Five short rays at left, two lines of camera
-     * font at right. Small integer shapes only, no donor bitmap/cache. */
-    int32_t a = ui->gfx_measure_text(1u, "ARRI");
-    int32_t b = ui->gfx_measure_text(1u, "LogC3");
-    if (a < 1 || b < 1 || a > 104 || b > 104) return 0;
-    if (a > 60 || b > 78) {
-        ui->gfx_draw_text(cx - a/2, top, 1u, ink, "ARRI");
-        ui->gfx_draw_text(cx - b/2, top + 24, 1u, ink, "LogC3");
-        return 1;
-    }
-    uint32_t rgba = ink == S5_UI_COL_AMBER ? 0xffb316ffu :
-                    ink == S5_UI_COL_DARK ? 0x101010ffu : 0xffffffffu;
     rays(cx-46,top+3,0,rgba);
-    ui->gfx_draw_text(cx + 48 - a, top, 1u, ink, "ARRI");
-    ui->gfx_draw_text(cx + 48 - b, top + 24, 1u, ink, "LogC3");
     return 1;
+}
+static int badge(int32_t cx, int32_t top, uint8_t ink) {
+    return badge_for(shown_curve(),cx,top,ink);
 }
 
 static int live_page(void) {
@@ -1492,8 +1589,8 @@ typedef void (*Paint)(Strip *);
 typedef uint32_t (*Provider)(Cell *,uint32_t,uint32_t);
 static struct {
     Strip box;
-    Cell cell[29];
-    uint32_t is_log, raw_v, source_count;
+    Cell cell[28+LOG_CURVE_MAX];
+    uint32_t is_log, raw_v, source_count, added, mask;
 } frame;
 
 static void copy_bytes(void *dst, const void *src, uint32_t n) {
@@ -1506,10 +1603,12 @@ static void copy_bytes(void *dst, const void *src, uint32_t n) {
  * provider, in their original order. Only the inserted cell has no native
  * artwork. Its reserved position is read back after the layout pass. */
 static uint32_t supply(Cell *dst, uint32_t i, uint32_t cap) {
-    if (i > 29u || cap != frame.source_count + 1u) return 2u;
-    uint32_t v = frame.raw_v;
-    uint32_t r = ((Provider)(uintptr_t)ITEM_FN)(dst, i > v ? i-1u : i, frame.source_count);
-    if (!r && i == v+1u) dst->top.hidden = 1u;
+    uint32_t v=frame.raw_v, n=frame.added;
+    if (i>28u+n || cap!=frame.source_count+n) return 2u;
+    int extra=i>v && i<=v+n;
+    uint32_t src=extra ? v : i>v ? i-n : i;
+    uint32_t r=((Provider)(uintptr_t)ITEM_FN)(dst,src,frame.source_count);
+    if (!r && extra) dst->top.hidden=1u;
     if (!r && i == v && frame.is_log && dst->tone == 4u) dst->tone = 0u;
     return r;
 }
@@ -1541,9 +1640,13 @@ static int prepare(const Strip *p) {
         count++;
     }
     if (read16(ROWS+224u)!=65535u || count!=p->count || v>=count || sel>=count) return 0;
+    uint32_t mask=q_mask(), n=q_count(mask);
+    if (!n || count+n>COUNT(frame.cell)) return 0;
+    frame.mask=mask;
+    frame.added=n;
     copy_bytes(&frame.box,p,sizeof(Strip));
-    for (uint32_t i=0;i<=count;i++) {
-        uint32_t src = i>v ? i-1u : i;
+    for (uint32_t i=0;i<count+n;i++) {
+        uint32_t src=i<=v ? i : i<=v+n ? v : i-n;
         uint32_t a = QCELL+src*52u;
         if (p->child[src]!=a) return 0;
         const Cell *c=(const Cell *)(uintptr_t)a;
@@ -1554,14 +1657,15 @@ static int prepare(const Strip *p) {
         copy_bytes(&frame.cell[i],c,sizeof(Cell));
         frame.box.child[i]=(uint32_t)(uintptr_t)&frame.cell[i];
     }
-    for (uint32_t i=count+1u;i<COUNT(frame.box.child);i++) frame.box.child[i]=0u;
+    for (uint32_t i=count+n;i<COUNT(frame.box.child);i++) frame.box.child[i]=0u;
     frame.raw_v=14u;
     frame.source_count=count;
-    frame.is_log=(sel==v && chosen());
+    uint32_t rank=sel==v && chosen() ? q_rank(mask,shown_curve()) : 0u;
+    frame.is_log=rank!=0;
     frame.box.provide=(uint32_t)(uintptr_t)supply;
-    frame.box.count=(uint8_t)(count+1u);
-    if (sel>v) frame.box.offset-=92;
-    else if (sel==v) frame.box.offset-=(int16_t)pan_shift(frame.is_log);
+    frame.box.count=(uint8_t)(count+n);
+    if (sel>v) frame.box.offset-=(int16_t)(92u*n);
+    else if (sel==v) frame.box.offset-=(int16_t)(rank>1u ? 92u*rank : pan_shift(frame.is_log));
     return (int)v+1;
 }
 
@@ -1579,7 +1683,8 @@ static void strip_call(Strip *p) {
             int32_t center=(int32_t)c->top.x+(int32_t)c->top.w/2+c->dx;
             if (c->top.y==408u && c->top.hidden && c->icon==0x2f08u && c->dx==frame.box.offset &&
                 center>=-2400 && center<=3000) {
-                SAVE(position,0x80000000u|(frame.is_log<<16)|(uint16_t)center);
+                /* Publish geometry and slot identities in one atomic word. */
+                SAVE(position,0x80000000u|((frame.mask^1u)<<17)|(frame.is_log<<16)|(uint16_t)center);
                 __atomic_add_fetch(&frames,1u,__ATOMIC_RELAXED);
             } else SAVE(position,0u);
         } else {
@@ -1597,8 +1702,8 @@ static void strip_call(Strip *p) {
  * would leave it visible. Clear only this slot to alpha zero before drawing
  * our white badge. vgClear uses bottom-up coordinates on the full surface,
  * whereas the HUD callback reports only its visible viewport. */
-static int clear_live_slot(void) {
-    if (!ui->gfx_rect_rgba8 || !ui->fw_egl_query_surface) return 0;
+static int surface_height(void) {
+    if (!ui->fw_egl_query_surface) return 0;
     /* DC-S5 2.90 registry, verified against the SDK in the QEMU test. */
     typedef uint32_t (*CurrentDisplay)(void);
     typedef uint32_t (*CurrentSurface)(uint32_t);
@@ -1608,6 +1713,12 @@ static int clear_live_slot(void) {
     if (!display || !surface ||
         !ui->fw_egl_query_surface(display, surface, 0x3056u, &height) ||
         height < 640 || height > 1200) return 0;
+    return height;
+}
+static int clear_live_slot(void) {
+    if (!ui->gfx_rect_rgba8) return 0;
+    int height=surface_height();
+    if (!height) return 0;
     ui->gfx_rect_rgba8(148, height - 3 - 55, 100, 55, 0, 0, 0, 0);
     return height;
 }
@@ -1638,34 +1749,26 @@ static void render(void *ctx, int32_t w, int32_t h) {
         return;
     }
     if (live_page()) {
-        if (acknowledged()) {
-            uint32_t ac=LOAD(armed_curve);
+        uint32_t ac=LOAD(armed_curve);
+        if (ac && ac<=LOG_CURVE_MAX && acknowledged() && ac==LOAD(armed_curve)) {
             int32_t height=clear_live_slot();
             if (!height) return;
-            if (ac>=2u && ac<=LOG_CURVE_MAX) {
-                char first[12], second[20];
-                split_curve(ac,first,sizeof first,second,sizeof second);
-                int32_t a=ui->gfx_measure_text(1u,first);
-                int32_t b=ui->gfx_measure_text(1u,second);
-                if (a>0 && a<=100 && b>0 && b<=100) {
-                    ui->gfx_draw_text(198-a/2, height-52, 1u, S5_UI_COL_WHITE, first);
-                    if (second[0]) ui->gfx_draw_text(198-b/2, height-28, 1u, S5_UI_COL_WHITE, second);
-                } else {
-                    int32_t w=ui->gfx_measure_text(0u,name_for(ac));
-                    if (w>0 && w<=100) ui->gfx_draw_text(198-w/2, height-38, 0u, S5_UI_COL_WHITE, name_for(ac));
-                }
-                return;
-            }
-            int32_t a=ui->gfx_measure_text(1u,"ARRI");
-            int32_t b=ui->gfx_measure_text(1u,"LogC3");
-            if (a>0 && a<=60 && b>0 && b<=78) {
+            char first[12], second[20];
+            split_curve(ac,first,sizeof first,second,sizeof second);
+            int32_t a=ui->gfx_measure_text(1u,first);
+            int32_t b=ui->gfx_measure_text(1u,second);
+            if (a>0 && a<=96 && b>0 && b<=120) {
                 rays(152,9,3,0x010101ffu);
-                if (live_letters(height,a,b)) {
+                if (live_letters(height,first,second,a,b,246u,0u)) {
                     rays(152,9,0,0xffffffffu);
                     return;
                 }
                 /* A second path can fail after drawing the first. */
                 if (!clear_live_slot()) return;
+            }
+            if (ac!=1u) {
+                if (!badge_for(ac,198,6,S5_UI_COL_WHITE)) live_wait();
+                return;
             }
             live_c3(3,0x010101ffu);
             live_c3(0,0xffffffffu);
@@ -1684,10 +1787,17 @@ static void render(void *ctx, int32_t w, int32_t h) {
     uint32_t pos=LOAD(position);
     SAVE(surface_ok,pos>>31);
     if (!(pos>>31)) return;
-    int32_t x=((int32_t)(int16_t)pos*4+1)/3;
+    uint32_t mask=((pos>>17)&Q_ALL)^1u;
     int logc=(int)((pos>>16)&1u);
-    if (x>=71+48 && x<=817-48)
-        (void)badge(x,559,logc?S5_UI_COL_AMBER:S5_UI_COL_WHITE);
+    uint32_t active=logc ? shown_curve() : 0u;
+    int32_t center=(int16_t)pos;
+    for (uint32_t c=1u;c<=LOG_CURVE_MAX;++c) {
+        if (!(mask&q_bit(c))) continue;
+        int32_t x=(center*4+1)/3;
+        if (x>=71+48 && x<=817-48)
+            (void)badge_for(c,x,559,c==active ? S5_UI_COL_AMBER : S5_UI_COL_WHITE);
+        center+=92;
+    }
     if (!logc || !chosen() || read16(CURSOR)!=10u || read16(PB+0x3ae4u)!=10u) return;
     /* The grid and subtitle are the two native V-Log fields belonging
      * exclusively to this selection. Leave every other tile unchanged. */
@@ -1740,10 +1850,20 @@ static int check_overlay(uint32_t rec) {
     return own_calls();
 }
 
+#include "lc3curve_clips.h"
+
+static void curve_reference(void *ctx,char *buf,uint32_t cap) {
+    (void)ctx;
+    uint32_t c=LOAD(armed_curve);
+    copy_label(buf,cap,log_reference[c && c<=LOG_CURVE_MAX && acknowledged() &&
+                                     c==LOAD(armed_curve) ? c : 0u]);
+}
+
 static void tick(void *ctx, uint32_t now) {
     (void)ctx;
     if (!LOAD(registered)) return;
     uint32_t rec=read8(RECORDING);
+    clip_tick(now,rec);
     if (!rec && LOAD(lut_release_due))
         retire(__atomic_exchange_n(&lut_release_due,0u,__ATOMIC_ACQ_REL));
     if (!check_overlay(rec)) {
@@ -1754,6 +1874,8 @@ static void tick(void *ctx, uint32_t now) {
     menu_tick();
     int focus=!rec && focused() && own_calls();
     pan_tick(now,focus);
+    if (__atomic_exchange_n(&q_dirty,0u,__ATOMIC_ACQ_REL) && focus && !ui->is_open())
+        ui->fw_commit_ui();
     if (LOAD(joining)) {
         if (!entering() || (!focus && !live_page())) SAVE(joining,0u);
         else if ((settled() || live_page()) && hash_bytes(SHADOW,120u)==TAG_STOCK) engage();
@@ -1812,6 +1934,21 @@ static int start(const S5PluginCtx *ctx) {
     for (uint32_t e=0u;e<LOG_CURVE_EXTRA;++e)
         sys->dcache_clean((uint32_t)(uintptr_t)&extra_packets[e], sizeof(extra_packets[e]));
 #endif
+    q_kv=ctx->query_service(S5_SVC_KV,1u);
+    if (q_kv && q_kv->struct_size>=offsetof(S5KvSvc,set_u32)+sizeof(q_kv->set_u32) &&
+        q_kv->open_self && q_kv->get_u32 && q_kv->set_u32) {
+        q_handle=q_kv->open_self();
+        q_restore(ctx);
+    }
+    const S5FsSvc *fs=ctx->query_service(S5_SVC_FS,2u);
+    if (fs && fs->struct_size>=offsetof(S5FsSvc,file_exists)+sizeof(fs->file_exists) &&
+        fs->dir_list && fs->file_exists && fs->read_all && fs->write_all &&
+        sys->struct_size>=offsetof(S5SysSvc,tick_ms)+sizeof(sys->tick_ms) && sys->tick_ms &&
+        sched->struct_size>=offsetof(S5SchedSvc,post_deferred)+sizeof(sched->post_deferred) &&
+        sched->post_deferred) {
+        clip_fs=fs;
+        clip_sched=sched;
+    }
     if (S5_UI_REG_TR(ui, k_lc3v_tr) != 0) return -4;
     static const S5UiItemSpec items[] = {
         {.plugin_fourcc=PLUGIN_ID, .item_id=1u, .kind=S5_UI_ENUM,
@@ -1821,6 +1958,31 @@ static int start(const S5PluginCtx *ctx) {
          .label=GAMMA_PREFIX ".shadow", .flags=S5_UI_FLAG_LIVE, .refresh_ms=500u, .format_val=fingerprint},
         {.plugin_fourcc=PLUGIN_ID, .item_id=4u, .kind=S5_UI_INFO,
          .label=GAMMA_PREFIX ".colour", .flags=S5_UI_FLAG_LIVE, .refresh_ms=500u, .format_val=gamut},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=5u, .kind=S5_UI_INFO,
+         .label=GAMMA_PREFIX ".ref", .flags=S5_UI_FLAG_LIVE, .refresh_ms=500u, .format_val=curve_reference},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=6u, .kind=S5_UI_INFO,
+         .label=GAMMA_PREFIX ".clip", .flags=S5_UI_FLAG_LIVE, .refresh_ms=500u, .format_val=clip_status},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=11u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q1", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)1u, .get_val=q_get, .set_val=q_set},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=12u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q2", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)2u, .get_val=q_get, .set_val=q_set},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=13u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q3", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)3u, .get_val=q_get, .set_val=q_set},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=14u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q4", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)4u, .get_val=q_get, .set_val=q_set},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=15u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q5", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)5u, .get_val=q_get, .set_val=q_set},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=16u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q6", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)6u, .get_val=q_get, .set_val=q_set},
+        {.plugin_fourcc=PLUGIN_ID, .item_id=17u, .kind=S5_UI_TOGGLE,
+         .label=GAMMA_PREFIX ".q7", .flags=S5_UI_FLAG_HIGHLIGHT_ON,
+         .ctx=(void *)(uintptr_t)7u, .get_val=q_get, .set_val=q_set},
     };
     S5UiHandle tab = ui->add_l1_tab(GAMMA_PREFIX ".tab", PLUGIN_ID);
     if (tab == S5_UI_INVALID_HANDLE) return -4;
@@ -1849,7 +2011,7 @@ static int start(const S5PluginCtx *ctx) {
 
 static const S5PluginDesc k_desc = {
     .magic=S5_PLUGIN_DESC_MAGIC, .abi_major=S5_PLUGIN_ABI_MAJOR, .name=MODULE_NAME,
-    .flags=S5_PLG_FLAG_REBOOT_ONLY, .on_register=start, .on_deinit=shutdown,
+    .flags=S5_PLG_FLAG_REBOOT_ONLY, .on_register=start, .on_config_ready=q_restore, .on_deinit=shutdown,
 };
 __attribute__((section(".text.s5_plugin_entry")))
 const S5PluginDesc *s5_plugin_entry(void) { return &k_desc; }

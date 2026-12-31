@@ -75,6 +75,56 @@ def port_plugin(folder, name, prefix, extras=()):
     path.write_text(text, encoding="utf8")
 
 
+def extend_curve_test(path):
+    """Keep the SDK checks and add all six alternate packets to its L2 run."""
+    text = path.read_text(encoding="utf8")
+    old = "    assert len(translations) == 28"
+    anchor = "    # Mismatched neighbour must not be patched, even with a valid control."
+    if text.count(old) != 1 or text.count(anchor) != 1:
+        raise ValueError("Unexpected lc3curve QEMU test revision")
+    text = text.replace(old, """    assert len(translations) == 46
+    for key in ("lc3v.clip", "lc3v.ref"):
+        assert sorted(lang for k, lang, _ in translations if k == key) == ["EN", "ZH"]""")
+    extra = """    # Verify camera publications, shadow fingerprints and LUT isolation.
+    header = (ROOT / "plugins/lc3curve_curves.h").read_text(encoding="utf-8")
+    rows = header.split("log_extra_d48[LOG_CURVE_EXTRA][48] = {")[1].split("};")[0]
+    packets = [struct.pack("<48H", *map(int, row.strip(" {},").split(",")))
+               for row in rows.splitlines() if row.strip()]
+    labels_extra = ("ARRI LogC4", "RED Log3G10", "Sony S-Log3", "Canon C-Log3", "Nikon N-Log", "DJI D-Log")
+    assert len(packets) == len(labels_extra)
+    for index, (data, name) in enumerate(zip(packets, labels_extra), 2):
+        call(base + plg["set_curve"], 0, index)
+        assert state("armed_curve") == index and not state("receipt")
+        publish(orig[:24] + data)
+        assert state("receipt") == state("armed") != 0 and label() == name
+        assert call(base + plg["lut_curve_state"]) == 2
+        put(RECORD, 1)
+        call(base + plg["set_curve"], 0, 1)
+        assert state("armed_curve") == index
+        put(RECORD, 0)
+    call(base + plg["set_curve"], 0, 1)
+    publish(target)
+    assert call(base + plg["lut_curve_state"]) == 1
+    assert not toggle(0)
+    publish(orig)
+    assert label() == "V-Log"
+    print("[PASS] DuoLog: 7 G48 packets, receipts, labels, REC lock, LUT isolation and V-Log restore")
+"""
+    path.write_text(text.replace(anchor, extra + anchor), encoding="utf8")
+    routes = path.with_name("lc3curve_routes.py")
+    route_text = routes.read_text(encoding="utf8")
+    hook = "            # A stale PB1 assignment"
+    if route_text.count(hook) != 1:
+        raise ValueError("Unexpected Q route fixture")
+    route_text = route_text.replace(hook, """            if dial == 13:
+                from duolog_routes import check_slots
+                check_slots(host, ids, owner, cells, table, slots, draws, read, put)
+""" + hook)
+    routes.write_text(route_text, encoding="utf8")
+    shutil.copyfile(ROOT / "dev/duolog_routes.py", path.with_name("duolog_routes.py"))
+
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("package", type=Path, help="Extracted S5 Assistant 4.1.0 Full directory")
@@ -108,6 +158,9 @@ def main():
     # RED Log3G10, Sony S-Log3, Canon C-Log3, Nikon N-Log, DJI D-Log).
     shutil.copyfile(ROOT / "dev/lc3curve_multi.c", folder / "lc3curve.c")
     shutil.copyfile(ROOT / "dev/lc3curve_curves.h", folder / "lc3curve_curves.h")
+    shutil.copyfile(ROOT / "dev/lc3curve_marks.h", folder / "lc3curve_marks.h")
+    shutil.copyfile(ROOT / "dev/lc3curve_clips.h", folder / "lc3curve_clips.h")
+    extend_curve_test(folder.parent / "tools/test_lc3curve_qemu.py")
     print("Staged source only:", folder.parent)
 
 

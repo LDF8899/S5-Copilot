@@ -249,6 +249,13 @@ def main():
     for row in out_rows:
         lines.append(f'    "{row[0]}",')
     lines += ["};", ""]
+    lines.append("static const char *const log_reference[LOG_CURVE_TOTAL] = {")
+    lines.append('    "--",')
+    for name, k, d48, *_ in out_rows:
+        gray = np.interp(0.18, L48, [0, *accumulate(d48)]) / 4
+        correction = math.log2(1 / k)
+        lines.append(f'    "{gray:.0f} / {correction:+.2f} EV",')
+    lines += ["};", ""]
     lines.append("static const char *const log_extra_names[LOG_CURVE_EXTRA] = {")
     for row in out_rows[1:]:
         lines.append(f'    "{row[0]}",')
@@ -264,7 +271,7 @@ def main():
     lines.append("static const uint32_t log_extra_tags[LOG_CURVE_EXTRA] = {")
     lines.append("    " + ", ".join(f"0x{row[4]:08X}u" for row in out_rows[1:]))
     lines += ["};", "", "#endif", ""]
-    args.header.write_text("\n".join(lines), encoding="utf-8")
+    args.header.write_text("\n".join(lines), encoding="utf-8", newline="\n")
     print("wrote", args.header)
 
 
